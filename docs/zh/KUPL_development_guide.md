@@ -5873,10 +5873,12 @@ int main(int argc, char *argv[])
     }
     int result = 0;
     MPI_Reduce(&check, &result, 1, MPI_INT, MPI_SUM, 0, comm);
-    if (result == 0) {
-        printf("check success\n");
-    } else {
-        printf("check failed\n");
+    if (world_rank == 0) {
+        if (result == 0) {
+            printf("check success\n");
+        } else {
+            printf("check failed\n");
+        }
     }
     kupl_shm_win_free(win_send);
     kupl_shm_win_free(win_recv);
@@ -6032,10 +6034,12 @@ int main(int argc, char *argv[])
     }
     int result = 0;
     MPI_Reduce(&check, &result, 1, MPI_INT, MPI_SUM, 0, comm);
-    if (result == 0) {
-        printf("check success\n");
-    } else {
-        printf("check failed\n");
+    if (world_rank == 0) {
+        if (result == 0) {
+            printf("check success\n");
+        } else {
+            printf("check failed\n");
+        }
     }
     kupl_shm_win_free(kupl_win);
     kupl_shm_win_free(ompi_win);
@@ -6197,10 +6201,12 @@ int main(int argc, char *argv[])
     }
     int result = 0;
     MPI_Reduce(&check, &result, 1, MPI_INT, MPI_SUM, 0, comm);
-    if (result == 0) {
-        printf("check success\n");
-    } else {
-        printf("check failed\n");
+    if (world_rank == 0) {
+        if (result == 0) {
+            printf("check success\n");
+        } else {
+            printf("check failed\n");
+        }
     }
     kupl_shm_win_free(win_send);
     kupl_shm_win_free(win_recv);
@@ -6347,10 +6353,12 @@ int main(int argc, char *argv[])
     }
     int result = 0;
     MPI_Reduce(&check, &result, 1, MPI_INT, MPI_SUM, 0, comm);
-    if (result == 0) {
-        printf("check success\n");
-    } else {
-        printf("check failed\n");
+    if (world_rank == 0) {
+        if (result == 0) {
+            printf("check success\n");
+        } else {
+            printf("check failed\n");
+        }
     }
     kupl_shm_win_free(win_send);
     kupl_shm_win_free(win_recv);
@@ -6497,10 +6505,12 @@ int main(int argc, char *argv[])
     }
     int result = 0;
     MPI_Reduce(&check, &result, 1, MPI_INT, MPI_SUM, 0, comm);
-    if (result == 0) {
-        printf("check success\n");
-    } else {
-        printf("check failed\n");
+    if (world_rank == 0) {
+        if (result == 0) {
+            printf("check success\n");
+        } else {
+            printf("check failed\n");
+        }
     }
     kupl_shm_win_free(win_send);
     kupl_shm_win_free(win_recv);
@@ -6647,10 +6657,12 @@ int main(int argc, char *argv[])
     }
     int result = 0;
     MPI_Reduce(&check, &result, 1, MPI_INT, MPI_SUM, 0, comm);
-    if (result == 0) {
-        printf("check success\n");
-    } else {
-        printf("check failed\n");
+    if (world_rank == 0) {
+        if (result == 0) {
+            printf("check success\n");
+        } else {
+            printf("check failed\n");
+        }
     }
     kupl_shm_win_free(win_send);
     kupl_shm_win_free(win_recv);
