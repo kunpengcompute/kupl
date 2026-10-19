@@ -58,7 +58,7 @@ KUPL sample的根目录包含4个顶层目录，分别对应众核并行模块�
     ```
     git clone https://gitcode.com/kunpengcompute/hpckit-sample.git
 
-    cd kupl
+    cd hpckit-sample/kupl
     ```
 
 4. 编译运行KUPL sample代码仓代码，当前支持两种方式：
