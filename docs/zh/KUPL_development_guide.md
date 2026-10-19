@@ -4073,6 +4073,7 @@ int kupl_hbw_check_available();
 
 - 系统中存在OPM：返回1
 - 系统中不存在OPM：返回0
+- KUPL初始化失败：返回KUPL_ERROR（-1）
 
 **示例<a id="section139721521623"></a>**
 
@@ -4082,7 +4083,12 @@ int kupl_hbw_check_available();
 
 int main()
 {
-    if (kupl_hbw_check_available()) {
+    int available = kupl_hbw_check_available();
+    if (available == KUPL_ERROR) {
+        fprintf(stderr, "Failed to check High Band-Width Memory availability.\n");
+        return 1;
+    }
+    if (available == 1) {
         printf("High Band-Width Memory is available in the system.\n");
     } else {
         printf("Cannot detect High Band-Width Memory in the system.\n");
