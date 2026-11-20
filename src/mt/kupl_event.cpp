@@ -160,6 +160,9 @@ int kupl_event_record(kupl_event_t *event, kupl_queue_t *queue)
     if (status == KUPL_EVENT_STATUS_SUBMITTED) {
         return KUPL_ERROR;
     }
+    // The event is enqueued on the given queue and ordered after the work submitted on it. Only for a queue created
+    // by kupl_queue_create(): the work submitted on a queue acquired by index lives on its actual queue, so an event
+    // recorded here is not ordered after it.
 
     kupl_tb_desc_t desc = {
         .func = event_func_record,
