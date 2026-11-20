@@ -133,7 +133,7 @@ KUPL提供了基于鲲鹏平台优化的并行加速基础库函数，所有接�
 |KUPL_ENABLE_VERBOSE|是否打印KUPL配置信息。该环境变量默认值为0，表示不打印配置信息；该环境变量设置为1时，打印配置信息。|0，1|0|
 |KUPL_LOG_LEVEL|KUPL日志级别。日志级别可设置为 0 - 4（0：debug，1：info，2：warn，3：error，4：fatal），代表需要打印的日志的最小级别，即当日志级别设置为n时，打印级别大于等于n的日志信息；日志级别越小，打印信息越多。|0 - 4|2|
 |KUPL_EXECUTOR_BACKEND|KUPL采用的具体executor后端模式。当KUPL_EXECUTOR_BACKEND=pthread时，选择后端为pthread模式；KUPL_EXECUTOR_BACKEND还支持设定为omp，选择后端为omp模式，用于KUPL和OpenMP混合使用的场景，该模式为中间方案，后续会实现KUPL对接OpenMP方案用于替换。|omp，pthread|omp|
-|KUPL_EXECUTOR_COUNT|KUPL全局的executor数量。最小值为0，最大值为1024。该环境变量默认值为0，表示全局的exectutor数量将由系统自动设置为KUPL places的数量。|0 - 1024|0|
+|KUPL_EXECUTOR_COUNT|KUPL全局的executor数量。最小值为0，最大值为1024。该环境变量默认值为0，表示全局的executor数量将由系统自动设置为KUPL places的数量。|0 - 1024|0|
 |KUPL_PLACES|KUPL全局的places配置。指定线程可用的CPU资源，可设置为预定义关键字，也可设置为显式列表。设置为预定义关键字时可设置为cores，sockets，numa_domains三种，分别代表每个place对应单个核心、socket、numa；关键字末尾可添加(num)表示数量，例如cores(4)表示前4个可用的核心。设置为显式列表时基本格式为{place}:<length>[:<stride>]，例如{0,3,6}:4:1 表示 {0,3,6}, {1,4,7}, {2,5,8}, {3,6,9}。该环境变量默认值为cores，即每个place对应单个核心。|预定义关键字，显式列表|cores|
 |KUPL_PROC_BIND|KUPL全局的places绑定策略，可设置为false，true，spread，close，master五种策略。其中spread，close，master三种绑定策略分别代表线程尽可能均匀分散到不同的 places，线程紧密聚集在主线程附近的 places，所有线程都绑定到主线程所在的 place；例如4个线程绑定到设置为0-15核的places上，spread策略绑0、4、8、12号核，close策略绑0、1、2、3号核，master策略均绑0核。当环境变量设置为false时，表示不绑定，且后续通过kupl_push_proc_bind接口设置绑定策略将被禁用。该环境变量默认值为true，表示线程绑定，且默认采用spread策略。|false，true，spread，close，master|true|
 |KUPL_DISPLAY_AFFINITY|是否打印亲和性配置信息。该环境变量默认值为0，表示不打印亲和性信息；该环境变量设置为1时，打印亲和性信息。具体的，将在初始化时以及亲和性发生变化时打印亲和性信息。|0，1|0|
@@ -2336,7 +2336,7 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
 |func|std::function<void(void)>|sgraph node节点的函数，该节点提交执行后需要执行的具体函数|输入|
 
 
-**表 2** kupl_sgraph_gnode_desc_t的数据结构
+**表 2** kupl_sgraph_node_desc_t的数据结构
 
 |参数名|类型|描述|
 |--|--|--|
@@ -2394,7 +2394,7 @@ sgraph task test
 ```
 
 >![](public_sys-resources/icon-note.gif) **说明：**<br>
->上述示例演示了在静态图中添加gnode，并通过提交静态图执行的流程。上述kupl::sgraph_add_node函数向静态图sgraph中添加了sgraph node节点，该sgraph node节点的函数不需要参数。
+>上述示例演示了在静态图中添加node，并通过提交静态图执行的流程。上述kupl::sgraph_add_node函数向静态图sgraph中添加了sgraph node节点，该sgraph node节点的函数不需要参数。
 
 ##### kupl_sgraph_add_dep<a id="ZH-CN_TOPIC_0000002111464757"></a>
 
@@ -2428,12 +2428,12 @@ int kupl_sgraph_add_dep(kupl_sgraph_node_h precede, kupl_sgraph_node_h succeed);
 
 void func1(void *args)
 {
-    printf("gnode1 task finished\n");
+    printf("node1 task finished\n");
 }
 
 void func2(void *args)
 {
-    printf("gnode2 task finished\n");
+    printf("node2 task finished\n");
 }
 
 int main()
@@ -2472,8 +2472,8 @@ int main()
 运行结果如下。
 
 ```
-gnode1 task finished
-gnode2 task finished
+node1 task finished
+node2 task finished
 ```
 
 >![](public_sys-resources/icon-note.gif) **说明：**<br>
