@@ -30,6 +30,91 @@ static std::unordered_map<uint64_t, kupl_egroup_h> *g_egroup_table = nullptr;
 static std::mutex *g_egroup_table_mutex = nullptr;
 constexpr auto BITS_IN_UINT32 = sizeof(uint32_t) * CHAR_BIT;
 
+/**
+ * @brief Map a logical queue index to the actual queue index with the current concurrency.
+ *
+ * The queues acquired by index keep their own index, the work submitted on them belongs to the actual queue, so
+ * that the queues which share the same executor group are serialized by the last_event of one actual queue instead
+ * of running concurrently.
+ *
+ * @param [in] logical_index    the index of the acquired queue
+ * @return the actual queue index, KUPL_ASYNC_SYNC is returned as is
+ */
+static int kupl_queue_map_index(int logical_index)
+{
+    if (logical_index == KUPL_ASYNC_SYNC) {
+        return KUPL_ASYNC_SYNC;
+    }
+    if (logical_index <= 0) {
+        logical_index = 1;
+    }
+    int num_executors = kupl_get_num_executors_inner();
+    int concurrency = kupl_get_kernel_concurrency_inner();
+    if (concurrency <= 0) {
+        concurrency = num_executors;
+    }
+    if (kupl_unlikely(num_executors <= 0 || concurrency <= 0)) {
+        return 1;
+    }
+    int groups = num_executors / concurrency;
+    if (groups <= 0) {
+        groups = 1;
+    }
+    return ((logical_index - 1) % groups) + 1;
+}
+
+/**
+ * @brief Get the actual queue of the given index.
+ *
+ * The actual queues are kept in the same table as the acquired queues, so an acquired queue with the same index is
+ * reused and the lifecycle of all the queues stays in one place.
+ *
+ * @param [in] actual_index     the actual queue index
+ * @param [in] create           create the actual queue when it does not exist yet
+ * @return the actual queue, nullptr when it is missing and create is false, or on failure
+ */
+static kupl_queue_h kupl_queue_get_actual(int actual_index, bool create)
+{
+    if (kupl_unlikely(g_queue_table == nullptr || g_queue_table_mutex == nullptr)) {
+        return nullptr;
+    }
+    std::lock_guard<std::mutex> lock(*g_queue_table_mutex);
+    auto it = g_queue_table->find(actual_index);
+    if (it != g_queue_table->end()) {
+        return it->second;
+    }
+    if (!create) {
+        return nullptr;
+    }
+
+    kupl_queue_h queue = kupl_queue_create();
+    if (kupl_unlikely(queue == nullptr)) {
+        return nullptr;
+    }
+    queue->index = actual_index;
+    queue->acquire = true;
+    queue->sync = (actual_index == KUPL_ASYNC_SYNC);
+    (*g_queue_table)[actual_index] = queue;
+    return queue;
+}
+
+/**
+ * @brief Map a queue acquired by index to the actual queue, only for the queues with queue->acquire.
+ *
+ * The callers check queue->acquire before the call to keep the non-acquire path free of it. The check here is the
+ * fallback for a queue created by kupl_queue_create(): such a queue is not mapped, it is returned as is.
+ *
+ * @param [in] queue            the queue handle given by the caller
+ * @return the actual queue, the queue itself when it is not acquired by index, nullptr on failure
+ */
+kupl_queue_t *kupl_queue_resolve(kupl_queue_t *queue)
+{
+    if (queue == nullptr || !queue->acquire) {
+        return queue;
+    }
+    return kupl_queue_get_actual(kupl_queue_map_index(queue->index), true);
+}
+
 int kupl_get_queue_priority_range(int *least_priority, int *greatest_priority)
 {
     KUPL_ENSURE_INITED(KUPL_ERROR);
@@ -91,18 +176,49 @@ kupl_queue_t *kupl_queue_create(void)
     return queue;
 }
 
+/* Drain the events of the given queue object, the caller passes the queue which really holds them. */
+static int kupl_queue_wait_inner(kupl_queue_t *queue);
+
+/**
+ * @brief Free the queue object, the pending events must be drained by the caller.
+ */
+static void kupl_queue_release(kupl_queue_t *queue)
+{
+    kupl_lock_cleanup(queue->lock);
+    delete queue->req_set;
+    kupl_free_inner(queue);
+}
+
 void kupl_queue_destroy(kupl_queue_t *queue)
 {
     if (kupl_unlikely(queue == nullptr)) {
         return;
     }
+    // Drain the work this handle represents before dropping it. The actual queue is only looked up here, destroying a
+    // handle which has never been submitted must not create a queue. The wait must stay before the erase: for the
+    // queue which is the actual queue itself, the lookup after the erase would skip the wait and free a queue which
+    // still has pending events.
+    kupl_queue_t *actual = queue;
     if (queue->acquire) {
-        (*g_queue_table).erase(queue->index);
+        actual = kupl_queue_get_actual(kupl_queue_map_index(queue->index), false);
     }
-    kupl_queue_wait(queue);
-    kupl_lock_cleanup(queue->lock);
-    delete queue->req_set;
-    kupl_free_inner(queue);
+    if (actual != nullptr && kupl_queue_wait_inner(actual) != KUPL_OK) {
+        kupl_warn("queue destroy wait failed, index=%d", queue->index);
+    }
+    // kupl_queue_wait_event() and kupl_event_record() enqueue on the handle they are given, so an acquire handle may
+    // still own events of its own even though the submitted work lives on the actual queue
+    if (actual != queue && kupl_queue_wait_inner(queue) != KUPL_OK) {
+        kupl_warn("queue destroy wait failed, index=%d", queue->index);
+    }
+    // remove only this handle from the table, the actual queues used by other handles are left to kupl_queue_fini()
+    if (queue->acquire && g_queue_table != nullptr && g_queue_table_mutex != nullptr) {
+        std::lock_guard<std::mutex> lock(*g_queue_table_mutex);
+        auto it = g_queue_table->find(queue->index);
+        if (it != g_queue_table->end() && it->second == queue) {
+            g_queue_table->erase(it);
+        }
+    }
+    kupl_queue_release(queue);
 }
 
 void kupl_wait_sdma_request_in_queue(void *args)
@@ -125,11 +241,8 @@ void kupl_wait_sdma_request_in_queue(void *args)
     }
 }
 
-int kupl_queue_wait(kupl_queue_t *queue)
+static int kupl_queue_wait_inner(kupl_queue_t *queue)
 {
-    if (kupl_unlikely(queue == nullptr)) {
-        return KUPL_ERROR;
-    }
     int ret = KUPL_ERROR;
     kupl_task_h wait_task = nullptr;
 
@@ -151,6 +264,20 @@ int kupl_queue_wait(kupl_queue_t *queue)
     }
     ret = KUPL_OK;
     return ret;
+}
+
+int kupl_queue_wait(kupl_queue_t *queue)
+{
+    if (kupl_unlikely(queue == nullptr)) {
+        return KUPL_ERROR;
+    }
+    if (queue->acquire) {
+        queue = kupl_queue_resolve(queue);
+        if (kupl_unlikely(queue == nullptr)) {
+            return KUPL_ERROR;
+        }
+    }
+    return kupl_queue_wait_inner(queue);
 }
 
 void kupl_enqueue_event(kupl_queue_t *queue, kupl_event_t *event)
@@ -189,6 +316,9 @@ int kupl_queue_wait_event(kupl_queue_h queue, kupl_event_h wait_event)
                       kupl_event_query(wait_event) == KUPL_EVENT_STATUS_CREATED)) {
         return kupl_log_error_return(WARN, "queue_wait_event invalid params");
     }
+    // The event is enqueued on the given queue and ordered after the work submitted on it. Only for a queue created
+    // by kupl_queue_create(): the work submitted on a queue acquired by index lives on its actual queue, so an event
+    // enqueued here is not ordered after it.
     kupl_event_t *event = kupl_event_create();
     if (event == nullptr) {
         return kupl_log_error_return(WARN, "queue_wait_event event create failed");
@@ -248,19 +378,27 @@ int kupl_queue_submit(kupl_queue_t *queue, kupl_queue_item_desc_t *desc)
     if ((desc->field_mask & KUPL_QUEUE_ITEM_DESC_FIELD_NAME) && desc->name == nullptr) {
         return kupl_log_error_return(WARN, "queue submit with invalid name");
     }
-    if (queue->sync) {
+    // the acquired queue is a logical handle, the work is enqueued on the actual queue mapped with the concurrency
+    kupl_queue_t *actual = queue;
+    if (queue->acquire) {
+        actual = kupl_queue_resolve(queue);
+        if (kupl_unlikely(actual == nullptr)) {
+            return kupl_log_error_return(ERROR, "queue submit actual queue is null");
+        }
+    }
+    if (actual->sync) {
         desc->func(desc->args);
         return KUPL_OK;
     }
 
-    queue->lock->lock(queue->lock);
-    if (queue->event_count == 0) {
-        if (kupl_unlikely(KUPL_OK != kupl_queue_submit_request(queue))) {
-            queue->lock->unlock(queue->lock);
+    actual->lock->lock(actual->lock);
+    if (actual->event_count == 0) {
+        if (kupl_unlikely(KUPL_OK != kupl_queue_submit_request(actual))) {
+            actual->lock->unlock(actual->lock);
             return KUPL_ERROR;
         }
     }
-    queue->lock->unlock(queue->lock);
+    actual->lock->unlock(actual->lock);
 
     // event no need to destroy
     size_t udata_size = desc->field_mask & KUPL_QUEUE_ITEM_DESC_FIELD_ARGS_SIZE ? desc->args_size : 0;
@@ -269,8 +407,8 @@ int kupl_queue_submit(kupl_queue_t *queue, kupl_queue_item_desc_t *desc)
         return KUPL_ERROR;
     }
     const char *name = desc->field_mask & KUPL_QUEUE_ITEM_DESC_FIELD_NAME ? desc->name : "auto";
-    uint64_t field_mask = queue->priority < 0 ? KUPL_TB_DESC_FIELD_NAME :
-                                                KUPL_TB_DESC_FIELD_NAME | KUPL_TB_DESC_FIELD_PRIORITY;
+    uint64_t field_mask = actual->priority < 0 ? KUPL_TB_DESC_FIELD_NAME :
+                                                 KUPL_TB_DESC_FIELD_NAME | KUPL_TB_DESC_FIELD_PRIORITY;
     void *tb_args;
     if (desc->field_mask & KUPL_QUEUE_ITEM_DESC_FIELD_ARGS_SIZE) {
         memcpy(event->task->udata, desc->args, desc->args_size);
@@ -284,7 +422,7 @@ int kupl_queue_submit(kupl_queue_t *queue, kupl_queue_item_desc_t *desc)
         .func = desc->func,
         .args = tb_args,
         .name = name,
-        .priority = queue->priority,
+        .priority = actual->priority,
     };
     if ((desc->field_mask & KUPL_QUEUE_ITEM_DESC_FIELD_EGROUP) && (desc->egroup != nullptr)) {
         tb_desc.egroup = desc->egroup;
@@ -294,7 +432,7 @@ int kupl_queue_submit(kupl_queue_t *queue, kupl_queue_item_desc_t *desc)
     }
 
     if (queue->acquire) {
-        tb_desc.egroup = kupl_queue_acquire_egroup(queue);
+        tb_desc.egroup = kupl_queue_acquire_egroup(actual);
         if (kupl_unlikely(tb_desc.egroup == nullptr)) {
             kupl_event_destroy(event);
             kupl_error("kupl_queue_submit egroup set fail");
@@ -305,9 +443,9 @@ int kupl_queue_submit(kupl_queue_t *queue, kupl_queue_item_desc_t *desc)
         tb_desc.field_mask |= KUPL_TB_DESC_FIELD_EXECUTOR_ID;
     }
 
-    int ret = kupl_event_init(event, queue, &tb_desc, KUPL_EVENT_TYPE_KERNEL);
+    int ret = kupl_event_init(event, actual, &tb_desc, KUPL_EVENT_TYPE_KERNEL);
     if (kupl_likely(ret == KUPL_OK)) {
-        kupl_enqueue_event(queue, event);
+        kupl_enqueue_event(actual, event);
     } else {
         kupl_event_destroy(event);
     }
@@ -504,6 +642,7 @@ kupl_egroup_h kupl_queue_acquire_egroup(kupl_queue_h queue)
         kupl_error("groups <= 0");
         return nullptr;
     }
+    // the queue is the actual queue of the caller, its index is in 1..groups
     int eid = (queue->index - 1) % groups * nth;
     std::lock_guard<std::mutex> lock(*g_egroup_table_mutex);
     uint64_t key = encode_egroup_key(eid, nth);
@@ -523,6 +662,12 @@ kupl_egroup_h kupl_queue_acquire_egroup(kupl_queue_h queue)
 
 int kupl_queue_wait_all()
 {
+    // Same lazy initialization rule as the other public queue APIs: a program which never touched kupl gets a no-op
+    // wait. A failed or already finished runtime has no queue to wait either, so KUPL_OK is returned in that case.
+    KUPL_ENSURE_INITED(KUPL_OK);
+    // The table is traversed in place (wait_all is not called concurrently with the other queue interfaces), so
+    // kupl_queue_wait() may only insert into it here: erasing an entry would invalidate the iterator. The actual queue
+    // created by kupl_queue_wait() is empty at that point, so waiting on it once more is harmless.
     int status = KUPL_OK;
     for (auto it = g_queue_table->begin(); it != g_queue_table->end(); ++it) {
         const auto &index = it->first;
@@ -563,20 +708,21 @@ void kupl_queue_fini()
         delete g_egroup_table;
         g_egroup_table = nullptr;
     }
-    if (g_queue_table_mutex != nullptr) {
-        delete g_queue_table_mutex;
-        g_queue_table_mutex = nullptr;
-    }
     if (g_queue_table != nullptr) {
-        std::vector<kupl_queue_h> queue_vec;
-        queue_vec.reserve(g_queue_table->size());
+        // drain the events of each queue object directly, kupl_queue_wait() would map the logical queue to an actual
+        // queue and create it again while the runtime is being torn down
         for (auto &kv : *g_queue_table) {
-            queue_vec.push_back(kv.second);
-        }
-        for (auto &q : queue_vec) {
-            kupl_queue_destroy(q);
+            if (kv.second == nullptr) {
+                continue;
+            }
+            (void)kupl_queue_wait_inner(kv.second);
+            kupl_queue_release(kv.second);
         }
         delete g_queue_table;
         g_queue_table = nullptr;
+    }
+    if (g_queue_table_mutex != nullptr) {
+        delete g_queue_table_mutex;
+        g_queue_table_mutex = nullptr;
     }
 }

@@ -10,6 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 #include "gtest/gtest.h"
+#include <unistd.h>
+#include <atomic>
 #include "kupl.h"
 
 static void task_inc(void *args)
@@ -314,4 +316,59 @@ TEST_F(test_queue_event, kupl_queue_wait_all)
 
     int ret = kupl_queue_wait_all();
     ASSERT_TRUE(ret == KUPL_OK);
+}
+
+struct queue_map_state {
+    std::atomic<int> flag{0};
+    std::atomic<int> seen{-1};
+};
+
+static void task_map_set_flag(void *args)
+{
+    auto state = (queue_map_state *)args;
+    usleep(100 * 1000);
+    state->flag.store(1);
+}
+
+static void task_map_read_flag(void *args)
+{
+    auto state = (queue_map_state *)args;
+    state->seen.store(state->flag.load());
+}
+
+TEST_F(test_queue_event, kupl_queue_acquire_map)
+{
+    int num_executors = kupl_get_num_executors();
+    int concurrency = kupl_get_max_concurrency();
+    int groups = concurrency > 0 ? num_executors / concurrency : 1;
+    if (groups <= 0) {
+        groups = 1;
+    }
+
+    auto queue1 = kupl_queue_acquire(1);
+    ASSERT_TRUE(queue1 != nullptr);
+    auto queue2 = kupl_queue_acquire(2);
+    ASSERT_TRUE(queue2 != nullptr);
+
+    queue_map_state state;
+    kupl_queue_item_desc_t desc = {
+        .field_mask = 0,
+        .func = task_map_set_flag,
+        .args = &state,
+    };
+    ASSERT_TRUE(kupl_queue_submit(queue1, &desc) == KUPL_OK);
+    desc.func = task_map_read_flag;
+    ASSERT_TRUE(kupl_queue_submit(queue2, &desc) == KUPL_OK);
+
+    // waiting the queue 2 waits the actual queue, which holds the work of both queues when they are mapped to one
+    ASSERT_TRUE(kupl_queue_wait(queue2) == KUPL_OK);
+    if (groups == 1) {
+        // the queues are mapped to one actual queue, so the tasks are serialized by its last_event
+        ASSERT_TRUE(state.flag.load() == 1);
+        ASSERT_TRUE(state.seen.load() == 1);
+    } else {
+        // the queues are mapped to different actual queues, waiting the queue 2 covers only the task of the queue 2
+        ASSERT_TRUE(kupl_queue_wait_all() == KUPL_OK);
+        ASSERT_TRUE(state.flag.load() == 1);
+    }
 }

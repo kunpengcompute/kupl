@@ -45,7 +45,19 @@ void kupl_enqueue_event(kupl_queue_h queue, kupl_event_h event);
 
 void kupl_dequeue_event(kupl_queue_h queue, kupl_event_h event);
 
+/**
+ * @brief Get the egroup of the queue.
+ *
+ * @param [in] queue    the actual queue, the queue acquired by index must be mapped by kupl_queue_resolve() first
+ */
 kupl_egroup_h kupl_queue_acquire_egroup(kupl_queue_h queue);
+
+/**
+ * @brief Map a queue acquired by index to the actual queue with the current concurrency.
+ *
+ * The callers check queue->acquire before the call, a queue created by kupl_queue_create() is returned as is.
+ */
+kupl_queue_t *kupl_queue_resolve(kupl_queue_t *queue);
 
 kupl_always_inline bool kupl_queue_is_sync(kupl_queue_h queue)
 {

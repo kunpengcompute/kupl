@@ -918,6 +918,12 @@ kupl_export int kupl_queue_submit(kupl_queue_h queue, kupl_queue_item_desc_t *de
 /**
  * @brief   Create queue with index
  *
+ * The work submitted on the queue is serialized with the queues which share one executor group: the submit and the
+ * wait map the queue to the actual queue computed from the current kernel concurrency.
+ *
+ * kupl_queue_wait_event() and kupl_event_record() are not supported on the queues acquired by index, they enqueue on
+ * the given handle and are not ordered after the work submitted on the actual queue.
+ *
  * @param [in] index    The index of queue to create
  * @return kupl_queue_h         Return the handler of queue
  */
