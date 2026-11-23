@@ -1,4 +1,5 @@
 # KUPL开发指南<a id="ZH-CN_TOPIC_0000001889949310"></a>
+本文档介绍鲲鹏统一并行加速库（KUPL）的概念、使用指导与库函数说明。
 
 - **[概念介绍](#ZH-CN_TOPIC_0000001967070205)**
 
@@ -9,6 +10,7 @@
 ## 概念介绍<a id="ZH-CN_TOPIC_0000001967070205"></a>
 
 鲲鹏统一并行加速库（Kunpeng Unified Parallel Library，以下简称KUPL）提供了基于鲲鹏平台优化的并行加速基础库函数，所有接口用C/C++、汇编语言实现。本加速库提供包括底层线程管理、任务调度、线程同步、内存申请、共享内存申请、共享内存通信、矩阵编程计算等在内的基础功能，充分发挥鲲鹏处理器的硬件特性，提供高性能的基础接口。
+
 
 ## 使用指导<a id="ZH-CN_TOPIC_0000001933989017"></a>
 
@@ -78,8 +80,10 @@ KUPL对外提供profile和trace两个工具，来提供运行时的时序统计�
 
 1. 节点上安装[HPCkit](https://www.hikunpeng.com/developer/hpc/hpckit-download)，HPCKit安装指导请参见《Kunpeng HPCKit 26.2.0 安装指南》
 2. 通过setvars.sh --kupl_mode=prof链接到prof动态链接库。
-3. 运行程序时额外配置环境变量KUPL_PROF_LEVEL=statistic来开启特定的函数累计计时，KUPL_PROF_LEVEL=trace来开启全量的函数时序统计。
-4. 程序运行结束时，如果配置了KUPL_PROF_LEVEL=statistic或 KUPL_PROF_LEVEL=trace则会在程序运行打印结尾生成函数累计计时profile报告（报告表头字段详情见[表1 函数累计计时profile报告的表头字段说明](#table23040407177)），如果配置了KUPL_PROF_LEVEL=trace还可以在程序运行目录下生成ptrace文件，其中包含各个进程中各个线程运行情况的统计文件（以.json文件保存），该文件可以通过chrome://tracing网页（请使用chrome 94以上版本的Chrome浏览器运行）来观看可视化版本报告（即把想要观看的文件导入进网页）。
+3. 运行程序时额外配置环境变量KUPL_PROF_LEVEL，可选值如下（二选一）：
+   - KUPL_PROF_LEVEL=statistic：开启特定的函数累计计时
+   - KUPL_PROF_LEVEL=trace：开启全量的函数时序统计
+4. 程序运行结束时，如果配置了KUPL_PROF_LEVEL=statistic或 KUPL_PROF_LEVEL=trace则会在程序运行结束的打印结尾生成函数累计计时profile报告（报告表头字段详情见[表1 函数累计计时profile报告的表头字段说明](#table23040407177)），如果配置了KUPL_PROF_LEVEL=trace还可以在程序运行目录下生成ptrace文件，其中包含各个进程中各个线程运行情况的统计文件（以.json文件保存），该文件可以通过chrome://tracing网页（请使用Chrome 94以上版本的Chrome浏览器运行）来观看可视化版本报告（即把想要观看的文件导入进网页）。
 
 **表 1** 函数累计计时profile报告的表头字段说明<a id="table23040407177"></a>
 
@@ -108,7 +112,7 @@ KUPL对外提供profile和trace两个工具，来提供运行时的时序统计�
 > ![](public_sys-resources/icon-note.gif) **说明：**<br>
 > 通过网页观看可视化版本报告建议使用Chrome浏览器。
 
-## KUPL库函数说明<a id="ZH-CN_TOPIC_0000002043915589"></a>
+## 库函数说明<a id="ZH-CN_TOPIC_0000002043915589"></a>
 
 - **[函数说明](#ZH-CN_TOPIC_0000002111464725)**
 
@@ -129,7 +133,7 @@ KUPL提供了基于鲲鹏平台优化的并行加速基础库函数，所有接�
 |KUPL_ENABLE_VERBOSE|是否打印KUPL配置信息。该环境变量默认值为0，表示不打印配置信息；该环境变量设置为1时，打印配置信息。|0，1|0|
 |KUPL_LOG_LEVEL|KUPL日志级别。日志级别可设置为 0 - 4（0：debug，1：info，2：warn，3：error，4：fatal），代表需要打印的日志的最小级别，即当日志级别设置为n时，打印级别大于等于n的日志信息；日志级别越小，打印信息越多。|0 - 4|2|
 |KUPL_EXECUTOR_BACKEND|KUPL采用的具体executor后端模式。当KUPL_EXECUTOR_BACKEND=pthread时，选择后端为pthread模式；KUPL_EXECUTOR_BACKEND还支持设定为omp，选择后端为omp模式，用于KUPL和OpenMP混合使用的场景，该模式为中间方案，后续会实现KUPL对接OpenMP方案用于替换。|omp，pthread|omp|
-|KUPL_EXECUTOR_COUNT|KUPL全局的exectutor数量。最小值为0，最大值为1024。该环境变量默认值为0，表示全局的exectutor数量将由系统自动设置为KUPL places的数量。|0 - 1024|0|
+|KUPL_EXECUTOR_COUNT|KUPL全局的executor数量。最小值为0，最大值为1024。该环境变量默认值为0，表示全局的executor数量将由系统自动设置为KUPL places的数量。|0 - 1024|0|
 |KUPL_PLACES|KUPL全局的places配置。指定线程可用的CPU资源，可设置为预定义关键字，也可设置为显式列表。设置为预定义关键字时可设置为cores，sockets，numa_domains三种，分别代表每个place对应单个核心、socket、numa；关键字末尾可添加(num)表示数量，例如cores(4)表示前4个可用的核心。设置为显式列表时基本格式为{place}:<length>[:<stride>]，例如{0,3,6}:4:1 表示 {0,3,6}, {1,4,7}, {2,5,8}, {3,6,9}。该环境变量默认值为cores，即每个place对应单个核心。|预定义关键字，显式列表|cores|
 |KUPL_PROC_BIND|KUPL全局的places绑定策略，可设置为false，true，spread，close，master五种策略。其中spread，close，master三种绑定策略分别代表线程尽可能均匀分散到不同的 places，线程紧密聚集在主线程附近的 places，所有线程都绑定到主线程所在的 place；例如4个线程绑定到设置为0-15核的places上，spread策略绑0、4、8、12号核，close策略绑0、1、2、3号核，master策略均绑0核。当环境变量设置为false时，表示不绑定，且后续通过kupl_push_proc_bind接口设置绑定策略将被禁用。该环境变量默认值为true，表示线程绑定，且默认采用spread策略。|false，true，spread，close，master|true|
 |KUPL_DISPLAY_AFFINITY|是否打印亲和性配置信息。该环境变量默认值为0，表示不打印亲和性信息；该环境变量设置为1时，打印亲和性信息。具体的，将在初始化时以及亲和性发生变化时打印亲和性信息。|0，1|0|
@@ -2332,7 +2336,7 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
 |func|std::function<void(void)>|sgraph node节点的函数，该节点提交执行后需要执行的具体函数|输入|
 
 
-**表 2** kupl_sgraph_gnode_desc_t的数据结构
+**表 2** kupl_sgraph_node_desc_t的数据结构
 
 |参数名|类型|描述|
 |--|--|--|
@@ -2390,7 +2394,7 @@ sgraph task test
 ```
 
 >![](public_sys-resources/icon-note.gif) **说明：**<br>
->上述示例演示了在静态图中添加gnode，并通过提交静态图执行的流程。上述kupl::sgraph_add_node函数向静态图sgraph中添加了sgraph node节点，该sgraph node节点的函数不需要参数。
+>上述示例演示了在静态图中添加node，并通过提交静态图执行的流程。上述kupl::sgraph_add_node函数向静态图sgraph中添加了sgraph node节点，该sgraph node节点的函数不需要参数。
 
 ##### kupl_sgraph_add_dep<a id="ZH-CN_TOPIC_0000002111464757"></a>
 
@@ -2424,12 +2428,12 @@ int kupl_sgraph_add_dep(kupl_sgraph_node_h precede, kupl_sgraph_node_h succeed);
 
 void func1(void *args)
 {
-    printf("gnode1 task finished\n");
+    printf("node1 task finished\n");
 }
 
 void func2(void *args)
 {
-    printf("gnode2 task finished\n");
+    printf("node2 task finished\n");
 }
 
 int main()
@@ -2468,8 +2472,8 @@ int main()
 运行结果如下。
 
 ```
-gnode1 task finished
-gnode2 task finished
+node1 task finished
+node2 task finished
 ```
 
 >![](public_sys-resources/icon-note.gif) **说明：**<br>
@@ -3674,7 +3678,7 @@ error:
 
 二维内存拷贝，将src位置的二维内存拷贝到dst位置，具体行为示例如下图所示：
 
-![](figures/zh-cn_image_0000002630280776.jpg)
+![kupl_memcpy2d示意图](figures/zh-cn_image_0000002630280776.jpg)
 
 **接口定义<a id="section157868163116"></a>**
 
@@ -5295,7 +5299,7 @@ typedef struct {
 int main() {
     // 创建共享内存对象、填入数据
     int shm_fd = shm_open(SHM_NAME, O_CREAT | O_RDWR, 0666);
-    ftruncate(shm_fd, sizeof(shared_data_t);
+    ftruncate(shm_fd, sizeof(shared_data_t));
     shared_data_t *shared_data = mmap(NULL, sizeof(shared_data_t),
                                       PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd, 0);
     // 写入PID到共享内存
@@ -8654,3 +8658,9 @@ int main()
 >- 上述示例演示了获取当前时间（秒）的流程。
 >- 上述kupl_get_wtime函数获取当前的时间，通过两次调用该函数的返回值的差值得到时间间隔。
 
+## 修订记录<a id="ZH-CN_TOPIC_REVISION_HISTORY"></a>
+
+
+| 文档版本 | 日期 | 修改内容 |
+| --- | --- | --- |
+| 01 | 2026-06-30 | 第一次正式发布。 |
