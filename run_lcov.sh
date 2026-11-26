@@ -133,6 +133,13 @@ elif [[ "${BUILD_KIND}" == "fuzz" ]]; then
   fi
   OMP_PROC_BIND=close KUPL_LOG_LEVEL=4 KUPL_SCHED_POLICY=static_mq numactl -N 0 $INSTALL_PATH/bin/fuzz_omp_main all 30000
   KUPL_EXECUTOR_BACKEND=pthread KUPL_LOG_LEVEL=4 KUPL_SCHED_POLICY=static_mq numactl -N 0 $INSTALL_PATH/bin/fuzz_omp_main all 30000
+  KUPL_EXECUTOR_COUNT=4 KUPL_PLACES="cores(3)" KUPL_EXECUTOR_BACKEND=pthread $INSTALL_PATH/bin/fuzz_omp_main proc_bind 30000
+  KUPL_EXECUTOR_COUNT=4 KUPL_PLACES="numa_domains" KUPL_EXECUTOR_BACKEND=pthread $INSTALL_PATH/bin/fuzz_omp_main proc_bind 30000
+  KUPL_EXECUTOR_COUNT=4 KUPL_PLACES="sockets" KUPL_EXECUTOR_BACKEND=pthread $INSTALL_PATH/bin/fuzz_omp_main proc_bind 30000
+  KUPL_EXECUTOR_COUNT=4 KUPL_PLACES="{0,3,6}:4:2" KUPL_EXECUTOR_BACKEND=pthread $INSTALL_PATH/bin/fuzz_omp_main proc_bind 30000
+  KUPL_EXECUTOR_COUNT=4 KUPL_PLACES="{0:6}:4:2" KUPL_EXECUTOR_BACKEND=pthread $INSTALL_PATH/bin/fuzz_omp_main proc_bind 30000
+  KUPL_EXECUTOR_COUNT=4 KUPL_PROC_BIND=false KUPL_EXECUTOR_BACKEND=pthread $INSTALL_PATH/bin/fuzz_omp_main proc_bind 30000
+  KUPL_EXECUTOR_COUNT=4 KUPL_PROC_BIND=close KUPL_EXECUTOR_BACKEND=pthread $INSTALL_PATH/bin/fuzz_omp_main proc_bind 30000
   if ! [ -f "$INSTALL_PATH/bin/fuzz_shm_main" ]; then
     echo "$INSTALL_PATH/bin/fuzz_shm_main not exist."
     exit 0

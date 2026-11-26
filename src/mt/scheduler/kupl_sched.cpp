@@ -117,10 +117,11 @@ kupl_sched_t *kupl_get_global_sched_expand()
 
 kupl_sched_t *kupl_sched_create(const char *plugin_name)
 {
-    kupl_sched_t *sched = (kupl_sched_t *)kupl_calloc(1, sizeof(kupl_sched_t));
+    kupl_sched_t *sched = (kupl_sched_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(kupl_sched_t));
     if (kupl_unlikely(sched == nullptr)) {
         return nullptr;
     }
+    new (sched) kupl_sched_t{};
 
     /** sched plugin initialize */
     if (kupl_unlikely(kupl_sched_plugin_find(plugin_name, &sched->plugin, &sched->plugin_property) != KUPL_OK)) {
@@ -138,6 +139,7 @@ kupl_sched_t *kupl_sched_create(const char *plugin_name)
     return sched;
 
 err_free:
+    sched->~kupl_sched_t();
     kupl_safe_free(sched);
     return nullptr;
 }
@@ -163,6 +165,7 @@ void kupl_sched_cleanup(kupl_sched_t *sched)
         sched->plugin.cleanup(sched->plugin_sched);
     }
 
+    sched->~kupl_sched_t();
     kupl_safe_free(sched);
 }
 

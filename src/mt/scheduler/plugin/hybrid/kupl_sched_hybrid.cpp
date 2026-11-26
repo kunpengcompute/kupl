@@ -68,11 +68,13 @@ static kupl_always_inline void kupl_sched_hybrid_get_plugin(const char *plugin_n
 
 static void *kupl_sched_hybrid_create()
 {
-    kupl_sched_hybrid_t *sched_hybrid = (kupl_sched_hybrid_t *)kupl_calloc(1, sizeof(kupl_sched_hybrid_t));
+    kupl_sched_hybrid_t *sched_hybrid =
+        (kupl_sched_hybrid_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(kupl_sched_hybrid_t));
     if (sched_hybrid == nullptr) {
         kupl_error("sched_hybrid alloc failed");
         return nullptr;
     }
+    new (sched_hybrid) kupl_sched_hybrid_t{};
     std::string sched_policy = kupl_config_get_value_str(KUPL_SCHED_POLICY);
     std::string sched_policy_outer = "sspe";
     std::string sched_policy_inner = "static_mq";
@@ -104,6 +106,7 @@ static void kupl_sched_hybrid_cleanup(void *sched)
         sched_hybrid->hybrid_plugin[i].plugin.cleanup(sched_hybrid->hybrid_plugin[i].plugin_sched);
     }
 
+    sched_hybrid->~kupl_sched_hybrid_t();
     kupl_safe_free(sched_hybrid);
     return;
 }

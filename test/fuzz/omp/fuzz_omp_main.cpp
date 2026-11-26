@@ -40,6 +40,7 @@ fuzz_cmd_t g_pthread_table[] = {
     {"reduce", reduce_pthread},
     {"mem", mem_pthread},
     {"memcpy1d_async", memcpy1d_async_example},
+    {"proc_bind", proc_bind_example},
 };
 
 int main(int argc, const char *argv[])

@@ -27,10 +27,11 @@ static kupl_always_inline void queue_destroy(queue_t *queue);
 
 static kupl_always_inline queue_t *queue_create(int size)
 {
-    queue_t *queue = (queue_t *)kupl_calloc(1, sizeof(queue_t));
+    queue_t *queue = (queue_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(queue_t));
     if (queue == nullptr) {
         return nullptr;
     }
+    memset(queue, 0, sizeof(queue_t));
     queue->q = kupl_vector_create((size_t)size, sizeof(kupl_taskbase_t *), "sched static_mq queue");
     queue->add_lock = kupl_lock_create(PTHREAD_SPINLOCK);
     queue->get_lock = kupl_lock_create(PTHREAD_SPINLOCK);
@@ -117,15 +118,21 @@ static void *kupl_sched_static_mq_create()
 {
     int num_executors = kupl_get_num_executors_inner();
 
-    kupl_sched_static_mq_t *sched = (kupl_sched_static_mq_t *)kupl_calloc(1, sizeof(kupl_sched_static_mq_t));
+    kupl_sched_static_mq_t *sched =
+        (kupl_sched_static_mq_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(kupl_sched_static_mq_t));
     if (kupl_unlikely(sched == nullptr)) {
         return nullptr;
     }
+    memset(sched, 0, sizeof(kupl_sched_static_mq_t));
     sched->num_executors = num_executors;
     sched->queue_size = kupl_config_get_value(KUPL_SCHED_QUEUE_LENGTH);
-    sched->queues = (queue_t **)kupl_calloc((size_t)num_executors, sizeof(queue_t *));
+    sched->queues = (queue_t **)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, (size_t)num_executors * sizeof(queue_t *));
+    if (kupl_unlikely(sched->queues == nullptr)) {
+        goto err;
+    }
+    memset(sched->queues, 0, (size_t)num_executors * sizeof(queue_t *));
     sched->priority_queues = priority_queue_create(sched->queue_size);
-    if (kupl_unlikely(sched->queues == nullptr || sched->priority_queues == nullptr)) {
+    if (kupl_unlikely(sched->priority_queues == nullptr)) {
         goto err;
     }
     for (int i = 0; i < num_executors; ++i) {
