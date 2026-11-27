@@ -20,6 +20,8 @@
 extern "C" {
 #endif
 
+#define KUPL_SCHED_CACHE_LINE 128
+
 /** @brief The handle of kupl sched */
 typedef struct kupl_sched kupl_sched_t;
 typedef struct kupl_taskbase kupl_taskbase_t;

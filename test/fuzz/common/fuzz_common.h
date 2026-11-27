@@ -36,6 +36,7 @@ static const int FLAG_MIN = 0;
 static const int FLAG_MAX = 1;
 
 extern void egroup_example(int test_count);
+extern void proc_bind_example(int test_count);
 extern void parallel_for_static_example(int test_count);
 extern void parallel_for_dynamic_example(int test_count);
 extern void reduce_omp(int test_count);

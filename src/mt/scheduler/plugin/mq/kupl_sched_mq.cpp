@@ -83,7 +83,7 @@ static kupl_always_inline void queue_cleanup(queue_t *queue)
 
 static kupl_always_inline queue_t *queue_create(int size)
 {
-    queue_t *queue = (queue_t *)kupl_malloc_inner(sizeof(queue_t));
+    queue_t *queue = (queue_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(queue_t));
     if (queue == nullptr) {
         return nullptr;
     }
@@ -277,10 +277,11 @@ static kupl_always_inline void place_queue_cleanup(place_queue_t *queue)
 
 static kupl_always_inline place_queue_t *place_queue_create(int size, char *affinity)
 {
-    place_queue_t *queue = (place_queue_t *)kupl_calloc(sizeof(place_queue_t), 1);
+    place_queue_t *queue = (place_queue_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(place_queue_t));
     if (queue == nullptr) {
         return nullptr;
     }
+    memset(queue, 0, sizeof(place_queue_t));
     queue->queue_cnt = cal_place_queue_cnt(affinity);
     if (queue->queue_cnt <= 0) {
         return queue;
@@ -288,7 +289,8 @@ static kupl_always_inline place_queue_t *place_queue_create(int size, char *affi
     cpu_set_t *eid_set = nullptr;
 
     // parse affinity
-    queue->eid_set = (cpu_set_t *)kupl_malloc_inner((size_t)queue->queue_cnt * sizeof(cpu_set_t));
+    queue->eid_set =
+        (cpu_set_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, (size_t)queue->queue_cnt * sizeof(cpu_set_t));
     if (queue->eid_set == nullptr) {
         goto error;
     }
@@ -303,10 +305,11 @@ static kupl_always_inline place_queue_t *place_queue_create(int size, char *affi
         }
         token = strtok_r(nullptr, "|", &save);
     }
-    queue->qs = (queue_t **)kupl_calloc((size_t)queue->queue_cnt, sizeof(queue_t *));
+    queue->qs = (queue_t **)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, (size_t)queue->queue_cnt * sizeof(queue_t *));
     if (kupl_unlikely(queue->qs == nullptr)) {
         goto error;
     }
+    memset(queue->qs, 0, (size_t)queue->queue_cnt * sizeof(queue_t *));
     for (int i = 0; i < queue->queue_cnt; i++) {
         queue->qs[i] = queue_create(size);
         if (kupl_unlikely(queue->qs[i] == nullptr)) {
@@ -351,7 +354,7 @@ static kupl_always_inline int kupl_create_place_queue_list(int index, kupl_sched
         if (!CPU_ISSET(index, &pq->eid_set[j])) {
             continue;
         }
-        auto link = (kupl_slist_t *)kupl_malloc_inner(sizeof(kupl_slist_t));
+        auto link = (kupl_slist_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(kupl_slist_t));
         if (kupl_unlikely(link == nullptr)) {
             return KUPL_ERROR;
         }
@@ -384,9 +387,11 @@ static void *kupl_sched_mq_create()
 
     // create priority queues
     sched->priority_queues = priority_queue_create(sched->queue_size);
-    sched->local_queues = (queue_t **)kupl_malloc_inner((size_t)sched->num_executors * sizeof(queue_t *));
-    sched->place_queues = (kupl_slist_t **)kupl_malloc_inner((size_t)sched->num_executors * sizeof(kupl_slist_t *));
-    sched->last_steal = (int *)kupl_malloc_inner((size_t)sched->num_executors * sizeof(int));
+    sched->local_queues =
+        (queue_t **)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, (size_t)sched->num_executors * sizeof(queue_t *));
+    sched->place_queues = (kupl_slist_t **)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE,
+                                                              (size_t)sched->num_executors * sizeof(kupl_slist_t *));
+    sched->last_steal = (int *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, (size_t)sched->num_executors * sizeof(int));
     if (sched->real_place_queues == nullptr || sched->priority_queues == nullptr || sched->local_queues == nullptr ||
         sched->place_queues == nullptr || sched->last_steal == nullptr) {
         goto err;
