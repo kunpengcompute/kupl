@@ -17,11 +17,12 @@
 
 #define KUPL_PLACES_FILE_LENGTH 256
 #define KUPL_PLACES_BUFFER_LENGTH 16
-int kupl_enable_display_affinity = 0;
-cpu_set_t full_mask;
-cpu_set_t *g_places = nullptr;
-int g_num_places = 0;
-kupl_places_proc_bind_t g_proc_bind = KUPL_PLACES_PROC_BIND_TRUE;
+static cpu_set_t full_mask;
+static cpu_set_t *g_places = nullptr;
+static int g_num_places = 0;
+static kupl_places_proc_bind_t g_proc_bind = KUPL_PLACES_PROC_BIND_TRUE;
+
+static void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind);
 
 static void kupl_set_cores_places(int place_num)
 {
@@ -500,10 +501,34 @@ err:
     kupl_set_cores_places(CPU_SETSIZE);
 }
 
+int kupl_get_num_places(void)
+{
+    return g_num_places;
+}
+
+int kupl_get_place_cpuset(int place_id, cpu_set_t *cpuset)
+{
+    if (kupl_unlikely(cpuset == nullptr)) {
+        return KUPL_ERROR;
+    }
+    if (place_id == KUPL_PLACES_DEFAULT) {
+        *cpuset = full_mask;
+        return KUPL_OK;
+    }
+    if (kupl_unlikely(place_id < 0 || place_id >= g_num_places || g_places == nullptr)) {
+        return KUPL_ERROR;
+    }
+    *cpuset = g_places[place_id];
+    return KUPL_OK;
+}
+
+void kupl_apply_proc_bind(void)
+{
+    kupl_set_proc_bind(g_proc_bind);
+}
+
 int kupl_places_init()
 {
-    kupl_enable_display_affinity = kupl_config_get_value(KUPL_DISPLAY_AFFINITY);
-
     g_places = (cpu_set_t *)kupl_calloc(static_cast<size_t>(CPU_SETSIZE), sizeof(cpu_set_t));
     if (kupl_unlikely(g_places == nullptr)) {
         return KUPL_ERROR;
@@ -546,6 +571,7 @@ void kupl_places_fini()
         return;
     }
     kupl_safe_free(g_places);
+    g_num_places = 0;
 }
 
 static void kupl_set_insufficient_places()
@@ -585,7 +611,7 @@ static void kupl_set_insufficient_places()
     }
 }
 
-void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind)
+static void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind)
 {
     int executor_count = kupl_get_num_executors_inner();
     switch (proc_bind) {

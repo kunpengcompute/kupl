@@ -114,7 +114,7 @@ void kupl_executor_set_place_id(int place_id, int geid)
     if (kupl_unlikely(geid == KUPL_EXECUTOR_DEFAULT || geid >= g_live_executor_count)) {
         return;
     }
-    if (kupl_unlikely(place_id >= g_num_places)) {
+    if (kupl_unlikely(place_id >= kupl_get_num_places())) {
         g_executors[geid].exe.place_id = KUPL_PLACES_DEFAULT;
         return;
     }
@@ -229,7 +229,7 @@ int kupl_get_local_executor_num(int eid)
 int kupl_executor_config_init()
 {
     int count = kupl_config_get_value(KUPL_EXECUTOR_COUNT);
-    g_planned_executor_count = (count == 0) ? g_num_places : count;
+    g_planned_executor_count = (count == 0) ? kupl_get_num_places() : count;
     /* The planned count sizes g_executors[] and the executor cpu_set_t, both bounded by CPU_SETSIZE. */
     if (kupl_unlikely(g_planned_executor_count <= 0 || g_planned_executor_count > CPU_SETSIZE)) {
         return kupl_log_error_return(ERROR, "invalid executor count %d", g_planned_executor_count);
@@ -282,7 +282,7 @@ int kupl_executor_init()
         goto err;
     }
 
-    kupl_set_proc_bind(g_proc_bind);
+    kupl_apply_proc_bind();
 
     return KUPL_OK;
 
