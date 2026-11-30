@@ -1054,9 +1054,13 @@ int kupl_pf_init()
     if (max_active_levels <= 0 || max_active_levels > KUPL_PARALLEL_MAX_ACTIVE_LEVEL) {
         return kupl_log_error_return(WARN, "get incorrect max_active_levels value");
     }
-    g_pf = (kupl_pf_t *)kupl_calloc(sizeof(kupl_pf_t), (size_t)(pf_num_thread * KUPL_PARALLEL_MAX_ACTIVE_LEVEL));
+    g_pf = (kupl_pf_t *)kupl_aligned_alloc(
+        KUPL_PF_CACHE_LINE, sizeof(kupl_pf_t) * (size_t)(pf_num_thread * KUPL_PARALLEL_MAX_ACTIVE_LEVEL));
     if (kupl_unlikely(g_pf == nullptr)) {
         goto err;
+    }
+    for (size_t k = 0; k < (size_t)(pf_num_thread * KUPL_PARALLEL_MAX_ACTIVE_LEVEL); k++) {
+        new (g_pf + k) kupl_pf_t{};
     }
 
     for (int j = 0; j < KUPL_PARALLEL_MAX_ACTIVE_LEVEL; j++) {
@@ -1097,6 +1101,9 @@ void kupl_pf_fini()
                     kupl_memory_free(g_pf[j * pf_num_thread + i].rd_data, i);
                 }
             }
+        }
+        for (size_t k = 0; k < (size_t)(pf_num_thread * KUPL_PARALLEL_MAX_ACTIVE_LEVEL); k++) {
+            (g_pf + k)->~kupl_pf_t();
         }
         kupl_free_inner(g_pf);
         g_pf = nullptr;
