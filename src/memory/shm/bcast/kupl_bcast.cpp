@@ -10,6 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 #include "kupl_bcast.h"
+#include <climits>
+#include "utils/debug/kupl_overflow.h"
 
 static void notify_root(int *flags, int start, int end, int myid, int root)
 {
@@ -288,7 +290,8 @@ static int do_bcast_ring_pipeline(void *buffer, int count, int root, kupl_shm_co
     int myid = comm->rank;
     int numprocs = comm->size;
     int chunk_size = 8192;
-    int num_chunks = (count + chunk_size - 1) / chunk_size;
+    // ceil(count / chunk_size) without overflowing count + chunk_size - 1; the caller rejects a non-positive count.
+    int num_chunks = count <= 0 ? 0 : (count - 1) / chunk_size + 1;
 
     int next = (myid + 1) % numprocs;
     int prev = (myid - 1 + numprocs) % numprocs;
@@ -404,10 +407,16 @@ int kupl_do_bcast(kupl_shm_request_h request)
     kupl_shm_win_h notify_others_win = wins.notify_others_win;
     kupl_shm_win_h p2p_win = wins.p2p_win;
 
-    int data_size = count * type_size;
-    if (data_size <= 0) {
+    size_t data_size_sz;
+    /* Keep the pre-refactor contract: a non-positive count or type size is an error, not a no-op. */
+    if (kupl_unlikely(count <= 0 || type_size <= 0)) {
         return kupl_log_error_return(ERROR, "invalid count with type_size");
     }
+    kupl_mul_overflow_or_return((size_t)count, (size_t)type_size, &data_size_sz, KUPL_ERROR);
+    if (data_size_sz > (size_t)INT_MAX) {
+        return kupl_log_error_return(ERROR, "bcast data size exceeds INT_MAX");
+    }
+    int data_size = (int)data_size_sz;
 
     switch (algo) {
         case KUPL_SHM_BCAST_ALGO_AUTO:

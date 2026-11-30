@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 #include "kupl_allreduce.h"
+#include "utils/debug/kupl_overflow.h"
 
 static kupl_always_inline int kupl_shm_send(void *buf, void *destbuf, size_t offset, unsigned int count,
                                             unsigned int type_size)
@@ -17,12 +18,15 @@ static kupl_always_inline int kupl_shm_send(void *buf, void *destbuf, size_t off
     if (count == 0) {
         return KUPL_OK;
     }
+    size_t byte_offset;
+    size_t bytes;
+    size_t end;
+    kupl_mul_overflow_or_return(offset, (size_t)type_size, &byte_offset, KUPL_ERROR);
+    kupl_mul_overflow_or_return((size_t)count, (size_t)type_size, &bytes, KUPL_ERROR);
+    kupl_add_overflow_or_return(byte_offset, bytes, &end, KUPL_ERROR);
     auto t_destbuf = static_cast<char *>(destbuf);
     auto t_buf = static_cast<char *>(buf);
-    if (SIZE_MAX / count < type_size) {
-        return kupl_log_error_return(ERROR, "kupl_shm_send size too big");
-    }
-    int ret = kupl_memcpy(t_destbuf + offset * type_size, t_buf + offset * type_size, count * type_size);
+    int ret = kupl_memcpy(t_destbuf + byte_offset, t_buf + byte_offset, bytes);
     if (ret != KUPL_OK) {
         return kupl_log_error_return(ERROR, "kupl_shm_send kupl_memcpy failed");
     }
@@ -35,12 +39,15 @@ static kupl_always_inline int kupl_shm_recv(void *buf, void *source_buf, size_t 
     if (count == 0) {
         return KUPL_OK;
     }
+    size_t byte_offset;
+    size_t bytes;
+    size_t end;
+    kupl_mul_overflow_or_return(offset, (size_t)type_size, &byte_offset, KUPL_ERROR);
+    kupl_mul_overflow_or_return((size_t)count, (size_t)type_size, &bytes, KUPL_ERROR);
+    kupl_add_overflow_or_return(byte_offset, bytes, &end, KUPL_ERROR);
     auto t_source_buf = static_cast<char *>(source_buf);
     auto t_buf = static_cast<char *>(buf);
-    if (SIZE_MAX / count < type_size) {
-        return kupl_log_error_return(ERROR, "kupl_shm_recv size too big");
-    }
-    int ret = kupl_memcpy(t_buf + offset * type_size, t_source_buf + offset * type_size, count * type_size);
+    int ret = kupl_memcpy(t_buf + byte_offset, t_source_buf + byte_offset, bytes);
     if (ret != KUPL_OK) {
         return kupl_log_error_return(ERROR, "kupl_shm_recv kupl_memcpy failed");
     }
@@ -338,7 +345,9 @@ static int do_allreduce_with_rb_rh_rd(kupl_shm_request_h request)
     int rank = request->comm->rank;
     int comm_size = request->comm->size;
     if (comm_size == 1) {
-        return kupl_memcpy(recvbuf, sendbuf, (size_t)(count * type_size));
+        size_t bytes;
+        kupl_mul_overflow_or_return((size_t)count, (size_t)type_size, &bytes, KUPL_ERROR);
+        return kupl_memcpy(recvbuf, sendbuf, bytes);
     }
 
     unsigned int nsteps = calc_hibit((unsigned int)comm_size);
@@ -580,8 +589,11 @@ static int do_allreduce_with_rb_rh_linear(kupl_shm_request_h request)
         unsigned int curr_start = 0;
         unsigned int curr_end = 0;
         calc_offset(dest, count, step - 1, &curr_start, &curr_end);
-        kupl_memcpy(recvbuf + curr_start * type_size, t_destbuf + curr_start * type_size,
-                    (curr_end - curr_start + 1) * type_size);
+        size_t byte_offset;
+        size_t bytes;
+        kupl_mul_overflow_or_return((size_t)curr_start, (size_t)type_size, &byte_offset, KUPL_ERROR);
+        kupl_mul_overflow_or_return((size_t)(curr_end - curr_start + 1), (size_t)type_size, &bytes, KUPL_ERROR);
+        kupl_memcpy(recvbuf + byte_offset, t_destbuf + byte_offset, bytes);
     }
     ret = kupl_shm_fence(send_win);
     if (ret != KUPL_OK) {
@@ -626,7 +638,11 @@ static int do_allreduce_with_rb_linear_linear(kupl_shm_request_h request)
     } else {
         offset = rem * (div + 1) + (rank - rem) * div;
     }
-    kupl_memcpy(recvbuf + offset * type_size, sendbuf + offset * type_size, copy_count * type_size);
+    size_t byte_offset;
+    size_t bytes;
+    kupl_mul_overflow_or_return((size_t)offset, (size_t)type_size, &byte_offset, KUPL_ERROR);
+    kupl_mul_overflow_or_return((size_t)copy_count, (size_t)type_size, &bytes, KUPL_ERROR);
+    kupl_memcpy(recvbuf + byte_offset, sendbuf + byte_offset, bytes);
     ret = kupl_shm_fence(send_win);
     if (ret != KUPL_OK) {
         return kupl_log_error_return(ERROR, "kupl_shm_fence error");
@@ -665,7 +681,9 @@ static int do_allreduce_with_rb_linear_linear(kupl_shm_request_h request)
         destbuf = (char *)destbuf + request->r_offset;
         auto *t_destbuf = static_cast<char *>(destbuf);
         calc_linear_offset(div, rem, i, offset, copy_count);
-        kupl_memcpy(recvbuf + offset * type_size, t_destbuf + offset * type_size, copy_count * type_size);
+        kupl_mul_overflow_or_return((size_t)offset, (size_t)type_size, &byte_offset, KUPL_ERROR);
+        kupl_mul_overflow_or_return((size_t)copy_count, (size_t)type_size, &bytes, KUPL_ERROR);
+        kupl_memcpy(recvbuf + byte_offset, t_destbuf + byte_offset, bytes);
     }
     ret = kupl_shm_fence(send_win);
     if (ret != KUPL_OK) {
@@ -690,7 +708,9 @@ static int do_allreduce_with_linear(kupl_shm_request_h request)
     int count = request->args.args_t.allreduce.count;
     int ret = KUPL_OK;
 
-    ret = kupl_memcpy(recvbuf, sendbuf, (size_t)(count * type_size));
+    size_t bytes;
+    kupl_mul_overflow_or_return((size_t)count, (size_t)type_size, &bytes, KUPL_ERROR);
+    ret = kupl_memcpy(recvbuf, sendbuf, bytes);
     if (ret != KUPL_OK) {
         return kupl_log_error_return(ERROR, "kupl_memcpy error");
     }

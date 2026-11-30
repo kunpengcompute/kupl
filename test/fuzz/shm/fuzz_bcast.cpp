@@ -82,14 +82,14 @@ void bcast_example(int test_count)
     MPI_Comm comm = MPI_COMM_WORLD;
     MPI_Comm_size(comm, &numprocs);
     MPI_Comm_rank(comm, &myid);
-    kupl_shm_comm_h kupl_comm;
-    kupl_shm_win_h win;
+    kupl_shm_comm_h kupl_comm = nullptr;
+    kupl_shm_win_h win = nullptr;
     kupl_shm_oob_cb_t oob_cbs;
     kupl_shm_oob_cb_h oob_cbs_h = &oob_cbs;
     oob_cbs_h->oob_allgather = oob_allgather_callback;
     oob_cbs_h->oob_barrier = oob_barrier_callback;
-    void *win_alloc_buffer;
-    kupl_shm_request_h request;
+    void *win_alloc_buffer = nullptr;
+    kupl_shm_request_h request = nullptr;
 
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
@@ -117,19 +117,26 @@ void bcast_example(int test_count)
         ret = kupl_shm_bcast_init(win_alloc_buffer, count, datatype, root, kupl_comm, &request);
         if (ret != KUPL_OK) {
             fprintf(stderr, "kupl_shm_bcast_init failed\n");
-        }
-        ret = kupl_shm_request_start(request);
-        if (ret != KUPL_OK) {
-            fprintf(stderr, "kupl_shm_request_start failed\n");
-        }
-        kupl_shm_request_wait(request);
-        ret = kupl_shm_request_free(request);
-        if (ret != KUPL_OK) {
-            fprintf(stderr, "kupl_shm_request_start failed\n");
+        } else {
+            /*
+             * kupl_shm_request_start() takes ownership of the request and frees it when it fails, so the
+             * request must not be waited on or freed again here. Freeing it twice corrupts the heap and the
+             * comm->request_list it was unlinked from.
+             */
+            ret = kupl_shm_request_start(request);
+            if (ret != KUPL_OK) {
+                fprintf(stderr, "kupl_shm_request_start failed\n");
+            } else {
+                kupl_shm_request_wait(request);
+                ret = kupl_shm_request_free(request);
+                if (ret != KUPL_OK) {
+                    fprintf(stderr, "kupl_shm_request_free failed\n");
+                }
+            }
         }
         ret = kupl_shm_win_free(win);
         if (ret != KUPL_OK) {
-            fprintf(stderr, "kupl_shm_request_start failed\n");
+            fprintf(stderr, "kupl_shm_win_free failed\n");
         }
         ret = kupl_shm_comm_destroy(kupl_comm);
         if (ret != KUPL_OK) {

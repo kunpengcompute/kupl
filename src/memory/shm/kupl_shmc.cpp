@@ -374,6 +374,19 @@ static kupl_always_inline int kupl_shm_request_param_check(kupl_shm_request_h re
     return KUPL_OK;
 }
 
+/*
+ * kupl_shm_request_start() owns the request once it starts executing it: on any failure the request and its
+ * shm windows are released here, and the exit is marked abnormal so that kupl_shm_final_cleanup() does not
+ * issue collective barriers on a partially working shm.
+ */
+static kupl_always_inline void kupl_shm_request_discard(kupl_shm_request_h request)
+{
+    g_is_abnormal_exit = true;
+    if (request != nullptr) {
+        kupl_shm_request_free(request);
+    }
+}
+
 int kupl_shm_request_start(kupl_shm_request_h request)
 {
     if (!g_shm_inited && kupl_shm_init() == KUPL_ERROR) {
@@ -381,8 +394,7 @@ int kupl_shm_request_start(kupl_shm_request_h request)
     }
     int ret = kupl_shm_request_param_check(request);
     if (ret == KUPL_ERROR) {
-        kupl_safe_free(request);
-        g_is_abnormal_exit = true;
+        kupl_shm_request_discard(request);
         return kupl_log_error_return(FATAL, "request param check failed...");
     }
     switch (request->args.type) {
@@ -410,8 +422,7 @@ int kupl_shm_request_start(kupl_shm_request_h request)
             break;
     }
     if (ret == KUPL_ERROR) {
-        kupl_safe_free(request);
-        g_is_abnormal_exit = true;
+        kupl_shm_request_discard(request);
         kupl_fatal("request start failed...");
     }
     return ret;
