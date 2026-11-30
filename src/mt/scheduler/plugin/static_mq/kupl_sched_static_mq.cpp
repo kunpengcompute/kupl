@@ -175,6 +175,9 @@ static int kupl_sched_static_mq_add_tb(void *_sched, kupl_taskbase_t *tb)
         // if eid not set, add to own
         eid = geid;
     }
+    if (kupl_unlikely(eid < 0 || eid >= sched->num_executors)) {
+        return kupl_log_error_return(ERROR, "invalid executor id %d", eid);
+    }
     // priority_queue
     if (enable_priority && (tb->flag & KUPL_TB_FLAG_PRIORITY)) {
         return priority_queue_add_tb(sched->priority_queues, tb);

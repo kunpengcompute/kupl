@@ -24,9 +24,10 @@
 #ifdef ENABLE_KUPL_PROFILE
 
 #define PROFILE_ID_INIT (-1)
+/* Cached in the thread-local slot of a thread which could not get an id: statistics are dropped for it. */
+#define PROFILE_ID_EXHAUSTED (-2)
 struct profile_data {
     const char *msg = nullptr;
-    int id = PROFILE_ID_INIT;
 
     uint64_t time_pointer = 0;
     uint64_t count = 0;
@@ -71,8 +72,8 @@ struct profile_data {
 
     void reset()
     {
+        // msg is a borrowed pointer into g_profile_id_name[], do not free it here.
         msg = nullptr;
-        id = PROFILE_ID_INIT;
         time_pointer = 0;
         count = 0;
         duration = 0;
@@ -112,24 +113,44 @@ KUPL_ATOMIC_INT g_thread_id;
 int profile_get_threadid()
 {
     static thread_local int id = PROFILE_ID_INIT;
+    if (kupl_unlikely(id == PROFILE_ID_EXHAUSTED)) {
+        // This thread never got a slot, do not let it touch g_data / g_profile_stats.
+        return PROFILE_ID_INIT;
+    }
     if (id != PROFILE_ID_INIT) {
         return id;
     }
 
-    id = KUPL_ATOMIC_ADD(&g_thread_id, 1);
+    int new_id = KUPL_ATOMIC_ADD(&g_thread_id, 1);
+    if (kupl_unlikely(new_id >= MAX_THREAD_NUM)) {
+        // Report once: every extra thread would otherwise spam the log. The extra threads are
+        // dropped instead of sharing the last slot, because g_data and g_profile_stats are not
+        // thread safe.
+        static KUPL_ATOMIC_BOOL reported = false;
+        if (!KUPL_ATOMIC_EXG(&reported, true)) {
+            kupl_error("The thread id %d is too big, its statistics are dropped, please change macro "
+                       "MAX_THREAD_NUM which is %d",
+                       new_id, MAX_THREAD_NUM);
+        }
+        id = PROFILE_ID_EXHAUSTED;
+        return PROFILE_ID_INIT;
+    }
+    id = new_id;
     return id;
 }
 
 int profile_register_id(const char *name)
 {
-    auto id = g_profile_id_seq++;
-    kupl_assertv(id < MAX_PROFILE_ID, "The profile id %d is too big, please change macro MAX_PROFILE_ID which is %d",
-                 id, MAX_PROFILE_ID);
-    if (id >= MAX_PROFILE_ID) {
+    int id = g_profile_id_seq;
+    if (kupl_unlikely(id >= MAX_PROFILE_ID)) {
+        kupl_assertv(false, "The profile id %d is too big, please change macro MAX_PROFILE_ID which is %d", id,
+                     MAX_PROFILE_ID);
         return PROFILE_ID_INIT;
     }
-
-    g_profile_id_name[id] = strdup(name);
+    g_profile_id_seq = id + 1;
+    // Store the caller-provided literal by reference. All call sites pass string literals, which have
+    // static storage duration, so the entry stays valid for the whole process and needs no release.
+    g_profile_id_name[id] = name;
     return id;
 }
 
@@ -154,9 +175,14 @@ void profile_start(int id)
         return;
     }
     auto now = profile_now_ns();
-    auto data = &g_data[profile_get_threadid()][id];
+    int tid = profile_get_threadid();
+    if (kupl_unlikely(tid < 0)) {
+        return;
+    }
+    auto data = &g_data[tid][id];
     if (data->msg == nullptr) {
-        data->msg = strdup(g_profile_id_name[id]);
+        // msg only borrows the name stored in g_profile_id_name[].
+        data->msg = g_profile_id_name[id];
     }
 
     data->start(now);
@@ -168,7 +194,11 @@ void profile_end(int id)
         return;
     }
     auto now = profile_now_ns();
-    auto data = &g_data[profile_get_threadid()][id];
+    int tid = profile_get_threadid();
+    if (kupl_unlikely(tid < 0)) {
+        return;
+    }
+    auto data = &g_data[tid][id];
     data->end(now);
 }
 
@@ -177,8 +207,12 @@ void profile_clone(int src_id, int dst_id)
     if (kupl_unlikely(src_id < 0 || src_id >= MAX_PROFILE_ID || dst_id < 0 || dst_id >= MAX_PROFILE_ID)) {
         return;
     }
-    auto src_data = &g_data[profile_get_threadid()][src_id];
-    auto dst_data = &g_data[profile_get_threadid()][dst_id];
+    int tid = profile_get_threadid();
+    if (kupl_unlikely(tid < 0)) {
+        return;
+    }
+    auto src_data = &g_data[tid][src_id];
+    auto dst_data = &g_data[tid][dst_id];
     if (dst_data->msg == nullptr) {
         dst_data->msg = g_profile_id_name[dst_id];
     }
@@ -190,7 +224,12 @@ void profile_cancel(int id)
     if (kupl_unlikely(id < 0 || id >= MAX_PROFILE_ID)) {
         return;
     }
-    auto data = &g_data[profile_get_threadid()][id];
+    int tid = profile_get_threadid();
+    if (kupl_unlikely(tid < 0)) {
+        return;
+    }
+    auto data = &g_data[tid][id];
+    // msg is a borrowed pointer into g_profile_id_name[], only clear it.
     data->msg = nullptr;
 }
 
@@ -210,6 +249,8 @@ void profile_summary(int max_tid, int max_id)
     const static uint64_t NS2MS_FACTOR = 1000000;
     max_tid = (max_tid == -1) ? (int)(KUPL_ATOMIC_LD(&g_thread_id)) : max_tid;
     max_id = (max_id == -1) ? g_profile_id_seq : max_id;
+    max_tid = kupl_min(max_tid, MAX_THREAD_NUM);
+    max_id = kupl_min(max_id, MAX_PROFILE_ID);
 
     printf("============== start profile =============\n");
     printf("%10s %7s %30s %18s %12s "
@@ -239,7 +280,11 @@ void profile_summary(int max_tid, int max_id)
 
 void profile_stats_record(uint64_t key, const char *file, const char *func, int line, const char *msg)
 {
-    auto stats = &g_profile_stats[profile_get_threadid()];
+    int tid = profile_get_threadid();
+    if (kupl_unlikely(tid < 0)) {
+        return;
+    }
+    auto stats = &g_profile_stats[tid];
     uint64_t inner_key = (uint64_t)file + (uint64_t)func + (((uint64_t)line) << 5) + key;
     auto it = stats->find(inner_key);
     if (it != stats->end()) {
@@ -268,27 +313,21 @@ void profile_module_init()
 
 void profile_module_fini()
 {
-    if (kupl_prof_level_profile != 0) {
-        return;
+    if (kupl_prof_level_profile == 0) {
+        profile_summary(-1, -1);
+        pthread_spin_destroy(&lock);
     }
-    profile_summary(-1, -1);
-    pthread_spin_destroy(&lock);
 
-    int max_tid = (int)g_thread_id.load();
-    int max_id = g_profile_id_seq;
-    for (int t = 0; t < max_tid; ++t) {
-        for (int id = 0; id < max_id; ++id) {
-            auto data = &g_data[t][id];
-            if (data->id != PROFILE_ID_INIT && data->msg != nullptr) {
-                free((void *)(const_cast<char *>(data->msg)));
-                data->msg = nullptr;
-            }
-            if (g_profile_id_name[id] != nullptr) {
-                free(const_cast<char *>(g_profile_id_name[id]));
-                g_profile_id_name[id] = nullptr;
-            }
+    // msg fields are borrowed pointers, clear them without freeing.
+    for (int t = 0; t < MAX_THREAD_NUM; ++t) {
+        for (int id = 0; id < MAX_PROFILE_ID; ++id) {
+            g_data[t][id].reset();
         }
+        g_profile_stats[t].clear();
     }
+
+    // g_profile_id_name[] only stores string literals with static storage duration, so there is
+    // nothing to release here. Keep it intact so already registered ids stay valid.
 }
 
 #endif // ENABLE_KUPL_PROFILE

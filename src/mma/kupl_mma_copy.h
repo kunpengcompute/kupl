@@ -669,7 +669,7 @@ kupl_always_inline void TiledCallFunc::call_copy<Ops<KP36_16x1_BF16_TRANS_RM2CM>
     for (int tile_m = 0; tile_m < size_m; tile_m += M_16) {
         for (int n = 0; n < size_n; ++n) {
             for (int m = tile_m; m < tile_m + M_16; ++m) {
-                data_dst[tile_m * size_n + n * M_16 + m] = data_src[m * size_n + n];
+                data_dst[tile_m * size_n + n * M_16 + (m - tile_m)] = data_src[m * size_n + n];
             }
         }
     }
@@ -683,7 +683,7 @@ kupl_always_inline void TiledCallFunc::call_copy<Ops<KP36_1x64_BF16_TRANS_CM2RM>
     for (int tile_n = 0; tile_n < size_n; tile_n += N_64) {
         for (int m = 0; m < size_m; ++m) {
             for (int n = tile_n; n < tile_n + N_64; ++n) {
-                data_dst[tile_n * size_m + m * N_64 + n] = data_src[n * size_m + m];
+                data_dst[tile_n * size_m + m * N_64 + (n - tile_n)] = data_src[n * size_m + m];
             }
         }
     }

@@ -16,6 +16,21 @@
 #include "executor/kupl_executor_group.h"
 
 
+TEST(test_executor_group_inner, kupl_egroup_empty)
+{
+    /*
+     * An empty egroup has no master executor: min_eid keeps the KUPL_EXECUTOR_ID_MAX sentinel here.
+     * Leaking it as an executor id would index the scheduler queues out of bounds.
+     */
+    auto empty_eg = kupl_egroup_create(nullptr, 0);
+    ASSERT_TRUE(empty_eg != nullptr);
+
+    EXPECT_EQ(kupl_egroup_get_cur_size(empty_eg), 0U);
+    EXPECT_EQ(kupl_egroup_master_eid(empty_eg), KUPL_EXECUTOR_DEFAULT);
+
+    kupl_egroup_destroy(empty_eg);
+}
+
 TEST(test_executor_group_inner, kupl_egroup)
 {
     int src_exe[4] = {0, 1, 2, 3};

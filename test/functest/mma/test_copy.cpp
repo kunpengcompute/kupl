@@ -399,6 +399,80 @@ TEST(test_copy, KP36_16x1_BF16_TRANS_RM2CM)
 }
 
 test_kupl_za
+void KP36_16x1_BF16_TRANS_RM2CM_multi_tile_kernel(bfloat16_t *dst, bfloat16_t *src) test_kupl_streaming
+{
+    constexpr int M = 32;
+    constexpr int K = 576;
+    auto shape_d = make_shape(Int<M>{}, Int<K>{});
+    auto shape_s = make_shape(Int<M>{}, Int<K>{});
+
+    // 转置 atom 不使用 Layout 的 stride，这里仅用于构造 Tensor；
+    // 实际写入的是「16 行一块、块内列主序」的分块布局。
+    auto stride_d = make_stride(Int<1>{}, Int<16>{});
+    auto stride_s = make_stride(Int<K>{}, Int<1>{});
+
+    auto layout_d = make_layout(shape_d, stride_d);
+    auto layout_s = make_layout(shape_s, stride_s);
+
+    // AtomShapeM = 2 -> size_m = 16 * 2 = 32，覆盖两个 16 行 tile
+    auto atom_copy_shape = make_shape(Int<2>{}, Int<K>{});
+    auto tiled_copy = make_tiled_copy(Ops<KP36_16x1_BF16_TRANS_RM2CM>{}, atom_copy_shape);
+
+    auto tensor_d = make_tensor(dst, layout_d);
+    auto tensor_s = make_tensor(src, layout_s);
+    copy(tiled_copy, tensor_d, tensor_s);
+}
+
+// 回归用例：多 tile 时目的地下标必须用块内相对行号 (m - tile_m)。
+// 旧实现写成绝对行号 m，第二块起整体后移 16 个元素并越界写。
+TEST(test_copy, KP36_16x1_BF16_TRANS_RM2CM_multi_tile)
+{
+    constexpr int M = 32;
+    constexpr int K = 576;
+    constexpr int SENTINEL = 64;
+    constexpr float SENTINEL_VALUE = 512.0; // bf16 可精确表示
+
+    bfloat16_t *dst = static_cast<bfloat16_t *>(malloc(sizeof(bfloat16_t) * (M * K + SENTINEL)));
+    bfloat16_t *src = static_cast<bfloat16_t *>(malloc(sizeof(bfloat16_t) * M * K));
+    ASSERT_NE(dst, nullptr);
+    ASSERT_NE(src, nullptr);
+
+    for (int m = 0; m < M; m++) {
+        for (int k = 0; k < K; k++) {
+            dst[m * K + k] = float_to_bf16_arm_copy(0.0);
+            src[m * K + k] = float_to_bf16_arm_copy(1.0 * ((m * K + k) % 100));
+        }
+    }
+    for (int i = 0; i < SENTINEL; i++) {
+        dst[M * K + i] = float_to_bf16_arm_copy(SENTINEL_VALUE);
+    }
+
+    KP36_16x1_BF16_TRANS_RM2CM_multi_tile_kernel(dst, src);
+
+    bool res = true;
+    for (int m = 0; m < M; m++) {
+        for (int k = 0; k < K; k++) {
+            int idx = (m / 16) * 16 * K + k * 16 + (m % 16);
+            if (bf16_to_float_arm_copy(dst[idx]) != bf16_to_float_arm_copy(src[m * K + k])) {
+                res = false;
+            }
+        }
+    }
+    ASSERT_TRUE(res) << "payload mismatch: multi-tile transpose wrote to wrong offsets";
+
+    res = true;
+    for (int i = 0; i < SENTINEL; i++) {
+        if (bf16_to_float_arm_copy(dst[M * K + i]) != SENTINEL_VALUE) {
+            res = false;
+        }
+    }
+    ASSERT_TRUE(res) << "write past the end of dst buffer";
+
+    free(src);
+    free(dst);
+}
+
+test_kupl_za
 void KP36_1x64_BF16_TRANS_CM2RM_kernel(bfloat16_t *dst, bfloat16_t *src) test_kupl_streaming
 {
     constexpr int K = 576;
@@ -444,6 +518,80 @@ TEST(test_copy, KP36_1x64_BF16_TRANS_CM2RM)
         }
     }
     ASSERT_TRUE(res);
+
+    free(src);
+    free(dst);
+}
+
+test_kupl_za
+void KP36_1x64_BF16_TRANS_CM2RM_multi_tile_kernel(bfloat16_t *dst, bfloat16_t *src) test_kupl_streaming
+{
+    constexpr int K = 576;
+    constexpr int N = 128;
+    auto shape_d = make_shape(Int<K>{}, Int<N>{});
+    auto shape_s = make_shape(Int<K>{}, Int<N>{});
+
+    // 转置 atom 不使用 Layout 的 stride，这里仅用于构造 Tensor；
+    // 实际写入的是「64 列一块、块内行主序」的分块布局。
+    auto stride_d = make_stride(Int<64>{}, Int<1>{});
+    auto stride_s = make_stride(Int<1>{}, Int<K>{});
+
+    auto layout_d = make_layout(shape_d, stride_d);
+    auto layout_s = make_layout(shape_s, stride_s);
+
+    // AtomShapeN = 2 -> size_n = 64 * 2 = 128，覆盖两个 64 列 tile
+    auto atom_copy_shape = make_shape(Int<K>{}, Int<2>{});
+    auto tiled_copy = make_tiled_copy(Ops<KP36_1x64_BF16_TRANS_CM2RM>{}, atom_copy_shape);
+
+    auto tensor_d = make_tensor(dst, layout_d);
+    auto tensor_s = make_tensor(src, layout_s);
+    copy(tiled_copy, tensor_d, tensor_s);
+}
+
+// 回归用例：多 tile 时目的地下标必须用块内相对列号 (n - tile_n)。
+// 旧实现写成绝对列号 n，第二块起整体后移 64 个元素并越界写。
+TEST(test_copy, KP36_1x64_BF16_TRANS_CM2RM_multi_tile)
+{
+    constexpr int K = 576;
+    constexpr int N = 128;
+    constexpr int SENTINEL = 64;
+    constexpr float SENTINEL_VALUE = 512.0; // bf16 可精确表示
+
+    bfloat16_t *dst = static_cast<bfloat16_t *>(malloc(sizeof(bfloat16_t) * (K * N + SENTINEL)));
+    bfloat16_t *src = static_cast<bfloat16_t *>(malloc(sizeof(bfloat16_t) * K * N));
+    ASSERT_NE(dst, nullptr);
+    ASSERT_NE(src, nullptr);
+
+    for (int n = 0; n < N; n++) {
+        for (int k = 0; k < K; k++) {
+            dst[n * K + k] = float_to_bf16_arm_copy(0.0);
+            src[n * K + k] = float_to_bf16_arm_copy(1.0 * ((n * K + k) % 100));
+        }
+    }
+    for (int i = 0; i < SENTINEL; i++) {
+        dst[K * N + i] = float_to_bf16_arm_copy(SENTINEL_VALUE);
+    }
+
+    KP36_1x64_BF16_TRANS_CM2RM_multi_tile_kernel(dst, src);
+
+    bool res = true;
+    for (int n = 0; n < N; n++) {
+        for (int k = 0; k < K; k++) {
+            int idx = (n / 64) * 64 * K + k * 64 + (n % 64);
+            if (bf16_to_float_arm_copy(dst[idx]) != bf16_to_float_arm_copy(src[n * K + k])) {
+                res = false;
+            }
+        }
+    }
+    ASSERT_TRUE(res) << "payload mismatch: multi-tile transpose wrote to wrong offsets";
+
+    res = true;
+    for (int i = 0; i < SENTINEL; i++) {
+        if (bf16_to_float_arm_copy(dst[K * N + i]) != SENTINEL_VALUE) {
+            res = false;
+        }
+    }
+    ASSERT_TRUE(res) << "write past the end of dst buffer";
 
     free(src);
     free(dst);

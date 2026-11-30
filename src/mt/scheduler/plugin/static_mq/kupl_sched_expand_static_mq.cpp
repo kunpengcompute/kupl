@@ -199,6 +199,9 @@ static int kupl_sched_expand_static_mq_add_tb(void *_sched, kupl_taskbase_t *tb)
         return priority_queue_add_tb(sched->priority_queues, tb);
     }
     eid = kupl_get_local_executor_num(eid);
+    if (kupl_unlikely(eid < 0 || eid >= sched->num_executors)) {
+        return kupl_log_error_return(ERROR, "invalid local executor id %d", eid);
+    }
 
     return queue_add_tb(sched->queues[eid], tb);
 }
@@ -213,6 +216,9 @@ static kupl_taskbase_t *kupl_sched_expand_static_mq_get_tb(void *_sched, kupl_co
         return nullptr;
     }
     eid = kupl_get_local_executor_num(eid);
+    if (kupl_unlikely(eid < 0 || eid >= sched->num_executors)) {
+        return nullptr;
+    }
 
     kupl_taskbase_t *tb = nullptr;
     if (enable_priority) {
