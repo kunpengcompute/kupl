@@ -1389,8 +1389,13 @@ void kupl_free(kupl_mem_kind_t kind, void *ptr)
 
 static int kupl_mlock_inner(void *buffer, size_t count)
 {
-    if (kupl_unlikely(g_pin_map == nullptr || count == 0 || buffer == nullptr)) {
-        return KUPL_ERROR;
+    /*
+     * kupl_sdma_pin_umem() takes the length as uint32_t: a longer buffer would be pinned only
+     * partially while mem_info->size keeps the requested size, and kupl_memory_is_pinned() would
+     * then report ranges as pinned which were never pinned.
+     */
+    if (kupl_unlikely(g_pin_map == nullptr || buffer == nullptr || count == 0 || count > UINT32_MAX)) {
+        return kupl_log_error_return(ERROR, "invalid mlock request: count %zu", count);
     }
 
     int fd = kupl_sdma_get_dev_fd();

@@ -11,6 +11,7 @@
  */
 
 #include "kupl_memcpy.h"
+#include <exception>
 #include <memory.h>
 #include <omp.h>
 #include <cstdio>
@@ -375,6 +376,39 @@ int kupl_submit_memcpy_async_task(kupl_sdma_req_t *req, kupl_queue_h queue, kupl
     return KUPL_OK;
 }
 
+/*
+ * kupl_memcpy_async_with_queue() pushes into queue->req_set and event->q_set while holding queue->lock. Both sets
+ * are pre-reserved with KUPL_RESERVE_SIZE at creation, but a long-lived queue or an event attached to many queues
+ * can exceed that, and std::vector::push_back() then reallocates. A std::bad_alloc escaping from there would skip
+ * the queue->lock unlock (deadlock) and would happen after the sdma request has been issued, when the state can no
+ * longer be rolled back.
+ *
+ * Growing the two sets here, before the request is issued, turns that exception into KUPL_ERROR. Once the growth
+ * has succeeded every push_back() finds spare capacity and therefore cannot throw: no reallocation happens and
+ * the element type is a plain pointer whose copy is noexcept.
+ *
+ * The caller must hold queue->lock: the sets are written under it, and the growth has to stay ordered with the
+ * push_back() calls it protects.
+ */
+static int kupl_memcpy_reserve_sets(kupl_queue_h queue, kupl_event_h event)
+{
+    try {
+        if (kupl_unlikely(queue->req_set->size() == queue->req_set->capacity())) {
+            queue->req_set->reserve(queue->req_set->capacity() + KUPL_RESERVE_SIZE);
+        }
+        if (kupl_unlikely(event->q_set->size() == event->q_set->capacity())) {
+            event->q_set->reserve(event->q_set->capacity() + KUPL_RESERVE_SIZE);
+        }
+    } catch (const std::exception &e) {
+        kupl_error("grow attach sets failed, queue %p event %p: %s", queue, event, e.what());
+        return KUPL_ERROR;
+    } catch (...) {
+        kupl_error("grow attach sets failed, queue %p event %p: unknown exception", queue, event);
+        return KUPL_ERROR;
+    }
+    return KUPL_OK;
+}
+
 int kupl_memcpy_async_with_queue(uint64_t src_addr, uint32_t src_sl, uint64_t dst_addr, uint32_t dst_sl,
                                  uint32_t stride_num, uint32_t src_pasid, uint32_t dst_pasid, uint32_t length,
                                  uint8_t priority, kupl_queue_h queue, kupl_event_h event)
@@ -383,6 +417,11 @@ int kupl_memcpy_async_with_queue(uint64_t src_addr, uint32_t src_sl, uint64_t ds
     if (queue->event_count == 0) {
         int ret = kupl_set_sdma_event_req(event);
         if (kupl_unlikely(ret == KUPL_ERROR)) {
+            goto error;
+        }
+        /* Grow the sets before the request is issued, so that a failure here can still be rolled back. */
+        if (kupl_unlikely(kupl_memcpy_reserve_sets(queue, event) != KUPL_OK)) {
+            kupl_event_set_status(event, KUPL_EVENT_STATUS_COMPLETE);
             goto error;
         }
         kupl_sdma_req_t req;

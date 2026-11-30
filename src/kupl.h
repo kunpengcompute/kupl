@@ -766,7 +766,8 @@ kupl_export bool kupl_mem_is_present(void *ddr_addr);
  * @brief pin the page table of the buffer
  *
  * @param [in] buffer     the buffer need to pin
- * @param [in] count      the size of the buffer
+ * @param [in] count      the size of the buffer, must not exceed UINT32_MAX because the sdma pin
+ *                        interface takes a 32-bit length
  *
  * @return                KUPL_OK for success
  */
