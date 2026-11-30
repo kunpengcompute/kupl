@@ -14,22 +14,23 @@
 #include <string>
 #include <sched.h>
 #include "utils/arch/kupl_atomic.h"
+#include "utils/sys/kupl_compiler.h"
 #include "utils/sys/kupl_dl_module.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define SDMA_FUNC_NUM 8
+#define KUPL_SDMA_FUNC_NUM 8
 #define KUPL_SDMA_LIB "/usr/lib64/libsdma_dk.so"
 #define KUPL_SDMA_START 1
 #define KUPL_SDMA_FINISHED 0
 #define KUPL_SDMA_UNFINISHED (-8)
 
-#define SDMA_CHN_INDEX_INIT (-1)
 #define KUPL_SDMA_RESERVED_CHN_SIZE 2
-#define KUPL_MAX_SDMA_CHN_SIZE CPU_SETSIZE
-#define KUPL_MAX_SDMA_DEVICE_SIZE 4
+#define KUPL_SDMA_MAX_CHN_SIZE CPU_SETSIZE
+#define KUPL_SDMA_MAX_DEVICE_SIZE 4
+#define KUPL_SDMA_SHARED_CHN_NUM 16
 #define KUPL_SDMA_DEVICE_NAME_LENGTH 20
 
 typedef void (*sdma_task_callback)(int task_status, void *task_data);
@@ -60,50 +61,79 @@ typedef struct sdma_request {
     uint32_t round_cnt;
 } sdma_request_t;
 
-typedef void *(*init_chn_sdma)(int, int);
+typedef void *(*kupl_sdma_init_chn_func_t)(int, int);
 
-typedef int (*get_process_id_sdma)(int, uint32_t *);
+typedef int (*kupl_sdma_get_process_id_func_t)(int, uint32_t *);
 
-typedef int (*deinit_chn_sdma)(void *);
+typedef int (*kupl_sdma_deinit_chn_func_t)(void *);
 
-typedef int (*icopy_data_sdma)(void *, sdma_sqe_task_t *, uint32_t, sdma_request_t *);
+typedef int (*kupl_sdma_icopy_data_func_t)(void *, sdma_sqe_task_t *, uint32_t, sdma_request_t *);
 
-typedef int (*iwait_chn_sdma)(void *, sdma_request_t *);
+typedef int (*kupl_sdma_iwait_chn_func_t)(void *, sdma_request_t *);
 
-typedef int (*iquery_chn_sdma)(void *, sdma_request_t *);
+typedef int (*kupl_sdma_iquery_chn_func_t)(void *, sdma_request_t *);
 
-typedef int (*pin_umem_sdma)(int, void *, uint32_t, uint64_t *);
+typedef int (*kupl_sdma_pin_umem_func_t)(int, void *, uint32_t, uint64_t *);
 
-typedef int (*unpin_umem_sdma)(int, uint64_t);
-
-typedef struct sdma_func_list {
-    init_chn_sdma kupl_sdma_init_chn;
-    get_process_id_sdma kupl_sdma_get_process_id;
-    deinit_chn_sdma kupl_sdma_deinit_chn;
-    icopy_data_sdma kupl_sdma_icopy_data;
-    iwait_chn_sdma kupl_sdma_iwait_chn;
-    iquery_chn_sdma kupl_sdma_iquery_chn;
-    pin_umem_sdma kupl_sdma_pin_umem;
-    unpin_umem_sdma kupl_sdma_unpin_umem;
-} sdma_func_list_t;
+typedef int (*kupl_sdma_unpin_umem_func_t)(int, uint64_t);
 
 typedef void *kupl_sdma_chn_h;
-extern kupl_sdma_chn_h g_sdma_chns[KUPL_MAX_SDMA_CHN_SIZE];
-extern int g_sdma_fd[KUPL_MAX_SDMA_DEVICE_SIZE];
-extern std::atomic<int> g_sdma_chn_num[KUPL_MAX_SDMA_DEVICE_SIZE];
-extern uint32_t g_sdma_process_id[KUPL_MAX_SDMA_DEVICE_SIZE];
-extern int core_number;
-extern int cores_per_sdma;
-extern bool g_sdma_func_init;
+typedef struct kupl_sdma_core_chn {
+    kupl_sdma_chn_h chn; /* nullptr when sdma is not ready or the channel can not be created */
+    uint32_t pid;        /* process id of the device that owns the channel; only valid when chn is not nullptr */
+} kupl_sdma_core_chn_t;
+
+/*
+ * sdma 函数指针：加载成功后直接指向 dlopen 得到的实现，未加载或已卸载时为 nullptr。
+ * 调用方必须先用 kupl_sdma_is_ready() 判断，本组指针内部不做任何状态检查。
+ */
+extern kupl_sdma_init_chn_func_t kupl_sdma_init_chn;
+extern kupl_sdma_get_process_id_func_t kupl_sdma_get_process_id;
+extern kupl_sdma_deinit_chn_func_t kupl_sdma_deinit_chn;
+extern kupl_sdma_icopy_data_func_t kupl_sdma_icopy_data;
+extern kupl_sdma_iwait_chn_func_t kupl_sdma_iwait_chn;
+extern kupl_sdma_iquery_chn_func_t kupl_sdma_iquery_chn;
+extern kupl_sdma_pin_umem_func_t kupl_sdma_pin_umem;
+extern kupl_sdma_unpin_umem_func_t kupl_sdma_unpin_umem;
+
+/* whether the sdma funcs are loaded and the sdma devices are initialized, read it through kupl_sdma_is_ready() */
+extern bool g_sdma_ready;
+
+/**
+ * @brief whether the sdma funcs are loaded and the sdma devices are initialized
+ */
+static kupl_always_inline bool kupl_sdma_is_ready(void)
+{
+    return g_sdma_ready;
+}
+
+/**
+ * @brief file descriptor of the sdma device that serves the current core
+ *
+ * @return -1 when sdma is not ready
+ */
+int kupl_sdma_get_dev_fd(void);
+
+/**
+ * @brief acquire the next sdma channel inside the channel window of the device the current core belongs to
+ *
+ * @return channel handle, nullptr if sdma is not ready or a channel can not be created
+ */
+void *kupl_sdma_get_next_chn(void);
+
+/**
+ * @brief get the sdma channel bound to the calling core, together with the process id needed to use it
+ *
+ * Returns {nullptr, 0} without touching the driver or reading the cpu affinity when sdma is not ready, so a null
+ * channel is the single "sdma path unavailable" signal. pid is only valid when chn is not nullptr.
+ *
+ * @return chn is nullptr when sdma is not ready or a channel can not be created
+ */
+kupl_sdma_core_chn_t kupl_sdma_get_core_chn(void);
 
 int kupl_sdma_module_init(void);
 
 void kupl_sdma_module_fini(void);
-
-/**
- * @brief get the sdma_func_list_t
- */
-sdma_func_list_t get_sdma_dl_func_l(void);
 
 #ifdef __cplusplus
 }

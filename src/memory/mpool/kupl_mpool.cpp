@@ -22,6 +22,7 @@
 #include <string>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <dirent.h>
 #include <numa.h>
 #include <numaif.h>
@@ -44,6 +45,15 @@
 #include "utils/type/kupl_status.h"
 #include "utils/sys/kupl_hardware.h"
 #include "tools/profile/kupl_profile.h"
+
+/* pin bookkeeping, only created when the sdma funcs are ready */
+typedef struct kupl_memory_info {
+    size_t size;
+    uint64_t cookie;
+    int sdma_fd;
+} kupl_memory_info_t;
+static kupl_lock_t *g_pin_map_lock = nullptr;
+static std::map<void *, kupl_memory_info_t *> *g_pin_map;
 
 void *kupl_malloc_inner(size_t size)
 {
@@ -201,7 +211,6 @@ int g_kupl_max_memory_pool_size = 0;
 static int g_kupl_user_align_config = 8;
 static bool g_is_hugepage_exist[KUPL_NUMA_MAX] = {false};
 static bool g_enable_hugepages = false;
-static bool sdma_mpool_func_init = false;
 
 #define KUPL_MEM(_eid) (g_kupl_memory_pool[_eid])
 #define KUPL_HBW_MEM(_eid) (g_kupl_hbw_memory_pool[_eid])
@@ -436,7 +445,7 @@ void *kupl_normal_alloc(kupl_memory_t *mem, size_t size, bool is_hbw_alloc = fal
             return nullptr;
         }
 
-        if (sdma_mpool_func_init) {
+        if (g_pin_map != nullptr) {
             kupl_mlock_inner(desc, actual);
         }
 
@@ -481,7 +490,7 @@ search_bins:
     next_desc->eid = mem->eid;
     next_desc->total_size = -1; /* dummy buffer's size must be less then 0, means it is always in using */
 
-    if (sdma_mpool_func_init) {
+    if (g_pin_map != nullptr) {
         kupl_mlock_inner(desc, MEM_CHUNK_GROW_SIZE);
     }
 
@@ -525,7 +534,7 @@ static kupl_always_inline void kupl_normal_release(kupl_memory_t *mem, kupl_buff
     /* if this is a whole block, we free it */
 #ifndef MEM_NEED_FREE
     if (MEM_IS_WHOLE_CHUNK(desc) && mem->alloc_chunks >= 2) {
-        if (sdma_mpool_func_init) {
+        if (g_pin_map != nullptr) {
             kupl_munlock(desc, (size_t)desc->total_size);
         }
         munmap(desc, (size_t)desc->total_size);
@@ -553,7 +562,7 @@ static kupl_always_inline void kupl_normal_free(kupl_memory_t *mem, void *ptr, b
 
     /* This is direct malloc, so just free it */
     if (desc->mem_bin_index < 0) {
-        if (sdma_mpool_func_init) {
+        if (g_pin_map != nullptr) {
             kupl_munlock(desc, (size_t)desc->total_size);
         }
         munmap(desc, (size_t)desc->total_size);
@@ -599,7 +608,7 @@ static kupl_always_inline void kupl_normal_cleanup(kupl_memory_t *mem)
 
                 kupl_list_del(old); /* free this buffer */
                 mem->mem_bins_count[i] -= 1;
-                if (sdma_mpool_func_init) {
+                if (g_pin_map != nullptr) {
                     kupl_munlock(desc, (size_t)desc->total_size);
                 }
                 munmap(desc, (size_t)desc->total_size);
@@ -1238,55 +1247,17 @@ void kupl_mpool_free_hugepages_inner(void *ptr, size_t align_size, int use_hbw)
     }
 }
 
-#include <map>
-#include "executor/backend/kupl_executor_backend.h"
-#include "dm/memcpy/kupl_memcpy.h"
-
-static kupl_lock_t *g_pin_map_lock = nullptr;
-typedef struct kupl_memory_info {
-    size_t size;
-    uint64_t cookie;
-    int sdma_fd;
-} kupl_memory_info_t;
-static std::map<void *, kupl_memory_info_t *> *g_pin_map;
-
-static pin_umem_sdma kupl_sdma_pin_umem = nullptr;
-static unpin_umem_sdma kupl_sdma_unpin_umem = nullptr;
-
-bool kupl_sdma_mpool_func_init()
-{
-    if (!g_sdma_func_init) {
-        return false;
-    }
-    sdma_func_list_t func_l = get_sdma_dl_func_l();
-    kupl_sdma_pin_umem = func_l.kupl_sdma_pin_umem;
-    kupl_sdma_unpin_umem = func_l.kupl_sdma_unpin_umem;
-    if (kupl_sdma_pin_umem && kupl_sdma_unpin_umem) {
-        return true;
-    } else {
-        return false;
-    }
-}
-
-void kupl_sdma_mpool_func_fini()
-{
-    kupl_sdma_pin_umem = nullptr;
-    kupl_sdma_unpin_umem = nullptr;
-}
-
 int kupl_mpool_init()
 {
     if (kupl_hbw_init() != KUPL_OK) {
-        goto err_hbw_init;
+        return KUPL_ERROR;
     }
-
-    sdma_mpool_func_init = kupl_sdma_mpool_func_init();
 
     /*
      * The pin map must be ready before kupl_memory_init(), because growing the pool calls
      * kupl_normal_alloc() which pins its chunks through kupl_mlock_inner().
      */
-    if (sdma_mpool_func_init) {
+    if (kupl_sdma_is_ready()) {
         g_pin_map = new (std::nothrow) std::map<void *, kupl_memory_info_t *>;
         if (g_pin_map == nullptr) {
             goto err_map_init;
@@ -1316,8 +1287,9 @@ err_map_lock_init:
 err_map_init:
     delete g_pin_map;
     g_pin_map = nullptr;
-    kupl_sdma_mpool_func_fini();
-err_hbw_init:
+    /* kupl_mpool_fini() bails out when g_mpool_inited is false, so the hbw resources acquired by
+       kupl_hbw_init() must be released here instead. */
+    kupl_hbw_fini();
     return KUPL_ERROR;
 }
 
@@ -1326,26 +1298,25 @@ void kupl_mpool_fini()
     if (!g_mpool_inited) {
         return;
     }
-    if (sdma_mpool_func_init) {
+    if (g_pin_map != nullptr) {
         kupl_lock_cleanup(g_pin_map_lock);
+        g_pin_map_lock = nullptr;
         delete g_pin_map;
         g_pin_map = nullptr;
-        sdma_mpool_func_init = false;
     }
     kupl_memory_fini();
-    kupl_sdma_mpool_func_fini();
     kupl_hbw_fini();
     g_mpool_inited = false;
 }
 
 bool kupl_get_sdma_mpool_func_init()
 {
-    return sdma_mpool_func_init;
+    return g_pin_map != nullptr;
 }
 
 int kupl_memory_is_pinned(void *addr, size_t count)
 {
-    if (sdma_mpool_func_init) {
+    if (g_pin_map != nullptr) {
         g_pin_map_lock->lock(g_pin_map_lock);
         bool res = false;
         auto tmp = g_pin_map->upper_bound(addr);
@@ -1418,13 +1389,12 @@ void kupl_free(kupl_mem_kind_t kind, void *ptr)
 
 static int kupl_mlock_inner(void *buffer, size_t count)
 {
-    if (kupl_unlikely(!sdma_mpool_func_init || count == 0 || buffer == nullptr)) {
+    if (kupl_unlikely(g_pin_map == nullptr || count == 0 || buffer == nullptr)) {
         return KUPL_ERROR;
     }
 
-    int fd_index = kupl_get_self_affinity() / cores_per_sdma % KUPL_MAX_SDMA_DEVICE_SIZE;
-    int fd = g_sdma_fd[fd_index];
-    if (kupl_unlikely(fd == 0)) {
+    int fd = kupl_sdma_get_dev_fd();
+    if (kupl_unlikely(fd < 0)) {
         return KUPL_ERROR;
     }
 
@@ -1473,7 +1443,7 @@ int kupl_mlock(void *buffer, size_t count)
 
 int kupl_munlock(void *buffer, size_t count)
 {
-    if (kupl_unlikely(!sdma_mpool_func_init || count == 0 || buffer == nullptr)) {
+    if (kupl_unlikely(g_pin_map == nullptr || count == 0 || buffer == nullptr)) {
         return KUPL_ERROR;
     }
 

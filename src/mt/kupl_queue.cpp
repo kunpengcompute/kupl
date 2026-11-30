@@ -23,6 +23,7 @@
 #include "executor/kupl_executor_group.h"
 #include "utils/sys/kupl_compiler.h"
 #include "utils/debug/kupl_log.h"
+#include "utils/thirdpart/sdma/sdma_module.h"
 
 static std::map<int, kupl_queue_h> *g_queue_table = nullptr;
 static std::mutex *g_queue_table_mutex = nullptr;
@@ -157,8 +158,8 @@ kupl_queue_t *kupl_queue_create(void)
         kupl_free_inner(queue);
         return nullptr;
     }
-    queue->sdma_chn = kupl_get_sdma_chn();
-    if (kupl_get_sdma_memcpy_func_init() && queue->sdma_chn == nullptr) {
+    queue->sdma_chn = kupl_sdma_get_next_chn();
+    if (kupl_sdma_is_ready() && queue->sdma_chn == nullptr) {
         kupl_lock_cleanup(queue->lock);
         kupl_free_inner(queue);
         return nullptr;

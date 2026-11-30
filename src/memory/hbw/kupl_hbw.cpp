@@ -92,12 +92,19 @@ int kupl_hbw_init()
     }
 
     global_hbw_policy = KUPL_HBW_POLICY_BIND;
-    numa_bitmask_free(node_cpumask);
-    return ret;
+    goto hbw_init_out;
 
 hbw_init_err:
-    numa_bitmask_free(node_cpumask);
     kupl_hbw_fini();
+
+hbw_init_out:
+    // numa_get_mems_allowed() returns a newly allocated bitmask on every call, so it must be freed here.
+    if (kupl_likely(numa_available_node != nullptr)) {
+        numa_bitmask_free(numa_available_node);
+    }
+    if (kupl_likely(node_cpumask != nullptr)) {
+        numa_bitmask_free(node_cpumask);
+    }
     return ret;
 }
 
@@ -263,5 +270,7 @@ void kupl_hbw_fini()
         numa_bitmask_free(hbw_node_mask);
         hbw_node_mask = nullptr;
     }
+    /* Without the mask the hbw allocators can not run, so stop advertising the feature. */
+    hbw_available = 0;
     return;
 }
