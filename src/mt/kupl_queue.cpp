@@ -420,7 +420,7 @@ int kupl_queue_submit(kupl_queue_t *queue, kupl_queue_item_desc_t *desc)
 
     // event no need to destroy
     size_t udata_size = desc->field_mask & KUPL_QUEUE_ITEM_DESC_FIELD_ARGS_SIZE ? desc->args_size : 0;
-    kupl_event_t *event = kupl_event_create_with_udata(udata_size);
+    kupl_event_t *event = kupl_event_create_with_udata(kupl::udata_raw(udata_size));
     if (kupl_unlikely(event == nullptr)) {
         return KUPL_ERROR;
     }
@@ -538,17 +538,31 @@ int queue_submit(kupl_queue_h queue, kupl_queue_kernel_desc_t *desc,
         return kupl_log_error_return(WARN, "queue submit lambda with invalid desc");
     }
 
+    /* Copy the callable before the event is acquired: the copy may throw, the move below cannot. */
+    kernel_type staged;
+    try {
+        staged = kernel;
+    } catch (const std::exception &e) {
+        kupl_error("queue submit kernel copy failed: %s", e.what());
+        return KUPL_ERROR;
+    } catch (...) {
+        kupl_error("queue submit kernel copy failed: unknown exception");
+        return KUPL_ERROR;
+    }
+
     // event no need to destroy
-    kupl_event_t *event = kupl_event_create_with_udata(sizeof(kernel_data));
+    kupl_udata_spec_t spec = kupl::udata_spec<kernel_data>();
+    kupl_event_t *event = kupl_event_create_with_udata(spec);
     if (kupl_unlikely(event == nullptr)) {
         return KUPL_ERROR;
     }
 
-    kernel_data *data = reinterpret_cast<kernel_data *>(event->task->udata);
-    data->field_mask = desc->field_mask;
-    data->range = *desc->range;
-    data->egroup = desc->egroup;
-    data->func = kernel;
+    /*
+     * Aggregate initialization initializes every member at once: no implicit default constructor is required
+     * (-Weffc++ rejects it) and no post-construction assignment is needed.
+     */
+    kernel_data *data = kupl::udata_init<kernel_data>(event->task->udata, spec, *desc->range, desc->egroup,
+                                                      desc->field_mask, std::move(staged));
 
     const char *kernel_name = desc->field_mask & KUPL_QUEUE_KERNEL_DESC_FIELD_NAME ? desc->name : "auto";
 
@@ -576,6 +590,17 @@ int queue_submit(kupl_queue_h queue, kupl_queue_item_desc_t *desc, const std::fu
     if ((desc->field_mask & KUPL_QUEUE_ITEM_DESC_FIELD_NAME) && desc->name == nullptr) {
         return kupl_log_error_return(WARN, "queue submit with invalid name");
     }
+    /* Copy the callable before the event is acquired: the copy may throw, the move below cannot. */
+    lambda_func_type staged;
+    try {
+        staged = func;
+    } catch (const std::exception &e) {
+        kupl_error("queue submit item lambda copy failed: %s", e.what());
+        return KUPL_ERROR;
+    } catch (...) {
+        kupl_error("queue submit item lambda copy failed: unknown exception");
+        return KUPL_ERROR;
+    }
     queue->lock->lock(queue->lock);
     if (queue->event_count == 0) {
         if (kupl_unlikely(KUPL_OK != kupl_queue_submit_request(queue))) {
@@ -586,13 +611,12 @@ int queue_submit(kupl_queue_h queue, kupl_queue_item_desc_t *desc, const std::fu
     queue->lock->unlock(queue->lock);
 
     // event no need to destroy
-    kupl_event_t *event = kupl_event_create_with_udata(sizeof(lambda_func_data));
+    kupl_udata_spec_t spec = kupl::udata_spec<lambda_func_data>();
+    kupl_event_t *event = kupl_event_create_with_udata(spec);
     if (kupl_unlikely(event == nullptr)) {
         return KUPL_ERROR;
     }
-    lambda_func_data *data = reinterpret_cast<lambda_func_data *>(event->task->udata);
-    memset((void *)data, 0, sizeof(lambda_func_data));
-    data->func = func;
+    lambda_func_data *data = kupl::udata_init<lambda_func_data>(event->task->udata, spec, std::move(staged));
     const char *name = desc->field_mask & KUPL_QUEUE_ITEM_DESC_FIELD_NAME ? desc->name : "auto";
     uint64_t field_mask = queue->priority < 0 ? KUPL_TB_DESC_FIELD_NAME :
                                                 KUPL_TB_DESC_FIELD_NAME | KUPL_TB_DESC_FIELD_PRIORITY;

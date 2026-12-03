@@ -284,6 +284,16 @@ static void copyin_task(void *args)
     }
 }
 
+void kupl_mem_run_if_not_enqueued(kupl_queue_h queue, void *args, void (*task)(void *), int submit_ret)
+{
+    if (kupl_likely(submit_ret == KUPL_OK)) {
+        return;
+    }
+    kupl_warn("queue submit failed, run the mem operation synchronously, queue %p", queue);
+    (void)kupl_queue_wait(queue);
+    task(args);
+}
+
 int kupl_mem_copyin(void *ddr, size_t size, kupl_mem_copyin_flag_t flag, kupl_queue_h queue)
 {
     KUPL_ENSURE_INITED(KUPL_ERROR);
@@ -315,7 +325,9 @@ int kupl_mem_copyin(void *ddr, size_t size, kupl_mem_copyin_flag_t flag, kupl_qu
         .name = "copyin_task",
         .args_size = sizeof(args),
     };
-    return kupl_queue_submit(queue, &desc);
+    int ret = kupl_queue_submit(queue, &desc);
+    kupl_mem_run_if_not_enqueued(queue, &args, copyin_task, ret);
+    return args.ret;
 }
 
 static int mem_detach(kupl_mem_args_t *args)
@@ -422,5 +434,7 @@ int kupl_mem_copyout(void *ddr, size_t size, kupl_mem_copyout_flag_t flag, kupl_
         .name = "copyout_task",
         .args_size = sizeof(args),
     };
-    return kupl_queue_submit(queue, &desc);
+    int ret = kupl_queue_submit(queue, &desc);
+    kupl_mem_run_if_not_enqueued(queue, &args, copyout_task, ret);
+    return args.ret;
 }

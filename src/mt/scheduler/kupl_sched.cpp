@@ -210,9 +210,8 @@ int kupl_sched_add_ult(kupl_sched_t *sched, kupl_ult_t *ult)
 
 int kupl_sched_execute_tb(kupl_sched_t *sched)
 {
-    static kupl_compute_place_t cp;
     PROFILE_CODE_COND_START(sched_get_taskbase, (tb != nullptr));
-    kupl_taskbase_t *tb = sched->plugin.get_tb(sched->plugin_sched, cp);
+    kupl_taskbase_t *tb = sched->plugin.get_tb(sched->plugin_sched);
     PROFILE_CODE_COND_END(sched_get_taskbase, (tb != nullptr));
     if (tb == nullptr) {
         kupl_sched_yield();

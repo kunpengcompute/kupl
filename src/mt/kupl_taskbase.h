@@ -71,7 +71,6 @@ typedef struct kupl_taskbase {
     int executor_id;     /**< the executor id */
     uint64_t flag;       /**< the flag @KUPL_TB_FLAG_XXX */
     const kupl_tb_ops_t *ops;
-    kupl_compute_place_t cp; /**< the affinity core tb alloc */
     KUPL_ATOMIC_INT ref;
     KUPL_ATOMIC_UINT32 state;
     KUPL_ATOMIC_UINT32 *count; /**< group count of graph or sgraph */
@@ -159,12 +158,11 @@ typedef struct kupl_tb_param {
     KUPL_ATOMIC_UINT32 *count;
 } kupl_tb_param_t;
 
-static kupl_always_inline void kupl_tb_init(kupl_taskbase_t *tb, kupl_tb_param_t *param, int geid)
+static kupl_always_inline void kupl_tb_init(kupl_taskbase_t *tb, kupl_tb_param_t *param)
 {
     tb->type = param->type;
     tb->void_graph = param->void_graph;
     tb->core_id = KUPL_TB_CORE_ID_DEFAULT;
-    tb->cp = kupl_get_compute_place(kupl_global_eid2cid(geid));
     tb->count = param->count;
 
     auto user_desc = param->user_desc;

@@ -93,6 +93,9 @@ static kupl_always_inline int kupl_node_process_dep(kupl_gnode_t *node, kupl_dag
         entry = iter->second;
     } else {
         entry = kupl_addr_entry_create(geid);
+        if (kupl_unlikely(entry == nullptr)) {
+            return KUPL_ERROR;
+        }
         hash->insert({dep->base_addr, entry});
         if (dep->base_addr == KUPL_TASK_DEP_ALL_ADDR) {
             goto process_dep;
@@ -249,7 +252,7 @@ static kupl_always_inline void dep_list_rm_dup(kupl_task_dep_t *task_dep_list, k
             dep_list[0].base_addr = KUPL_TASK_DEP_ALL_ADDR;
             dep_list[0].type = KUPL_TASK_DEP_TYPE_ALL;
             dep_cnt = 1;
-            break;
+            return;
         }
         if ((hash & (uint64_t)(task_dep->base_addr)) != (uint64_t)(task_dep->base_addr)) {
             hash |= (uint64_t)(task_dep->base_addr);
@@ -270,11 +273,35 @@ static kupl_always_inline void dep_list_rm_dup(kupl_task_dep_t *task_dep_list, k
             }
         }
     }
+    dep_cnt = (uint32_t)count;
+}
+
+static kupl_always_inline bool kupl_dag_dep_type_valid(kupl_task_dep_type_t type)
+{
+    switch (type) {
+        case KUPL_TASK_DEP_TYPE_IN:
+        case KUPL_TASK_DEP_TYPE_OUT:
+        case KUPL_TASK_DEP_TYPE_INOUT:
+        case KUPL_TASK_DEP_TYPE_ALL:
+            return true;
+        default:
+            return false;
+    }
 }
 
 int kupl_dag_add_task(kupl_dag_t *dag, kupl_task_t *task, kupl_task_dep_t *task_dep_list, uint32_t task_dep_cnt,
                       int geid)
 {
+    if (kupl_unlikely(task_dep_cnt != 0 && task_dep_list == nullptr)) {
+        return kupl_log_error_return(ERROR, "dep_list is nullptr");
+    }
+    // Validate dep types before touching the DAG so that a bad dep type cannot leave a partially
+    // linked, unremovable task behind.
+    for (uint32_t i = 0; i < task_dep_cnt; ++i) {
+        if (kupl_unlikely(!kupl_dag_dep_type_valid(task_dep_list[i].type))) {
+            return kupl_log_error_return(ERROR, "unknown task dep type %d", (int)task_dep_list[i].type);
+        }
+    }
     bool use_alloc = false;
     kupl_task_dep_t local_dep_list[KUPL_MAX_LOCAL_DEP_COUNT];
     kupl_task_dep_t *dep_list = &local_dep_list[0];
@@ -292,13 +319,17 @@ int kupl_dag_add_task(kupl_dag_t *dag, kupl_task_t *task, kupl_task_dep_t *task_
     int task_is_ready = KUPL_DAG_TASK_NOT_READY;
     /* process deps */
     uint32_t n_predecessors = 0;
+    bool dep_linked = false;
     for (size_t i = 0; i < dep_cnt; i++) {
         int ret = kupl_node_process_dep(node, dag, (dep_list + i), geid);
         if (kupl_unlikely(ret == KUPL_ERROR)) {
-            task_is_ready = KUPL_ERROR;
+            // If a previous dep has already been linked, the task is referenced by the DAG and the
+            // caller must not free it; report a distinct status to avoid a use-after-free.
+            task_is_ready = dep_linked ? KUPL_DAG_TASK_ERROR_LINKED : KUPL_ERROR;
             goto out;
         }
         n_predecessors += (uint32_t)ret;
+        dep_linked = true;
     }
 
     if (node->n_predecessors + n_predecessors == -n_predecessors) {

@@ -14,6 +14,8 @@
 #include <cstdlib>
 #include "common/fuzz_common.h"
 
+FUZZ_PROGRESS_DEFINE_STATE();
+
 fuzz_cmd_t g_cmdtable[] = {
     {"mma_base", mma_base_example},
     {"copy_base", copy_base_example},
@@ -21,29 +23,40 @@ fuzz_cmd_t g_cmdtable[] = {
     {"tensor_base", tensor_base_example},
 };
 
+static void run_cmd_table(size_t cmd_count, const char *case_name, int test_count)
+{
+    if (strcmp(case_name, "all") == 0) {
+        for (size_t i = 0; i < cmd_count; i++) {
+            fuzz_progress_case_begin(g_cmdtable[i].cmd, i + 1, cmd_count, test_count);
+            g_cmdtable[i].func(test_count);
+            fuzz_progress_case_end();
+        }
+        return;
+    }
+    for (size_t i = 0; i < cmd_count; i++) {
+        if (strcmp(case_name, g_cmdtable[i].cmd) == 0) {
+            fuzz_progress_case_begin(g_cmdtable[i].cmd, 1, 1, test_count);
+            g_cmdtable[i].func(test_count);
+            fuzz_progress_case_end();
+            return;
+        }
+    }
+}
+
 int main(int argc, const char *argv[])
 {
+    /* Fuzz input is invalid by design: silence the library logs unless the user overrides the level. */
+    setenv("KUPL_LOG_LEVEL", "4", 0);
+    fuzz_progress_init(1);
+
     if (argc < MIN_ARGUMENT_NUM) {
         printf("argc num error!\n");
         return 1;
     }
 
+    int test_count = atoi(argv[COUNT_INDEX]);
     printf("case = %s, count = %s\n", argv[CASE_INDEX], argv[COUNT_INDEX]);
 
-    if (strcmp(argv[CASE_INDEX], "all") == 0) {
-        for (size_t i = 0; i < sizeof(g_cmdtable) / sizeof(g_cmdtable[0]); i++) {
-            g_cmdtable[i].func(atoi(argv[COUNT_INDEX]));
-            printf("case = %s, count = %s ... finished\n", argv[CASE_INDEX], argv[COUNT_INDEX]);
-        }
-        return 0;
-    }
-
-    for (size_t i = 0; i < sizeof(g_cmdtable) / sizeof(g_cmdtable[0]); i++) {
-        if (strcmp(argv[CASE_INDEX], g_cmdtable[i].cmd) == 0) {
-            g_cmdtable[i].func(atoi(argv[COUNT_INDEX]));
-            printf("case = %s, count = %s ... finished\n", argv[CASE_INDEX], argv[COUNT_INDEX]);
-            break;
-        }
-    }
+    run_cmd_table(sizeof(g_cmdtable) / sizeof(g_cmdtable[0]), argv[CASE_INDEX], test_count);
     return 0;
 }

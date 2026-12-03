@@ -78,9 +78,8 @@ static int sched_add_tb(void *_sched, kupl_taskbase_t *tb)
     return KUPL_OK;
 }
 
-static kupl_taskbase_t *sched_get_tb(void *_sched, kupl_compute_place_t cp)
+static kupl_taskbase_t *sched_get_tb(void *_sched)
 {
-    (void)cp;
     sched_data_t *sched = (sched_data_t *)_sched;
     static thread_local int own_eid = kupl_get_executor_num();
     if (kupl_unlikely(own_eid < 0 || own_eid >= sched->slot_num)) {

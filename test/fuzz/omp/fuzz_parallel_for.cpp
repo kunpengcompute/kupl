@@ -101,12 +101,12 @@ void parallel_for_coverage()
 
 void parallel_for_static_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     parallel_for_coverage();
     int e_num = kupl_get_num_executors();
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         kupl_nd_range_t range;
         range.dim = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], RANGE_DIM_MIN, RANGE_DIM_MIN, RANGE_DIM_MAX);
@@ -136,10 +136,7 @@ void parallel_for_static_example(int test_count)
                     .concurrency = num_threads,
                     .policy = KUPL_LOOP_POLICY_STATIC
                 };
-                int ret = kupl_parallel_for(&desc, task_int_loop_1D, nullptr);
-                if (ret == 0) {
-                    printf("fuzz parallel for, executor_num: %d, dim: %d\n", executor_num, range.dim);
-                }
+                (void)kupl_parallel_for(&desc, task_int_loop_1D, nullptr);
             }
             kupl_egroup_barrier(egroup);
         }
@@ -147,16 +144,15 @@ void parallel_for_static_example(int test_count)
         kupl_egroup_destroy(egroup);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }
 
 void parallel_for_dynamic_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     int e_num = kupl_get_num_executors();
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         kupl_nd_range_t range;
         range.dim = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], RANGE_DIM_MIN, RANGE_DIM_MIN, RANGE_DIM_MAX);
@@ -186,10 +182,7 @@ void parallel_for_dynamic_example(int test_count)
                     .concurrency = num_threads,
                     .policy = KUPL_LOOP_POLICY_DYNAMIC
                 };
-                int ret = kupl_parallel_for(&desc, task_int_loop_1D, nullptr);
-                if (ret == 0) {
-                    printf("fuzz parallel for, executor_num: %d, dim: %d\n", executor_num, range.dim);
-                }
+                (void)kupl_parallel_for(&desc, task_int_loop_1D, nullptr);
             }
             kupl_egroup_barrier(egroup);
         }
@@ -197,5 +190,4 @@ void parallel_for_dynamic_example(int test_count)
         kupl_egroup_destroy(egroup);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

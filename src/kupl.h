@@ -912,7 +912,8 @@ typedef struct kupl_queue_item_desc {
  *
  * @param [in] queue    The queue to execute the kernel
  * @param [in] desc     The description of the kernel that will be submited
- * @return int          Return KUPL_OK for success
+ * @return int          Return KUPL_OK for success; KUPL_ERROR only when the item was neither enqueued
+ *                      nor executed, so the caller still owns the work
  */
 kupl_export int kupl_queue_submit(kupl_queue_h queue, kupl_queue_item_desc_t *desc);
 

@@ -57,6 +57,8 @@ KUPL_CONFIG_INT(KUPL_MEMCPY_SDMA_THRESHOLD, 524288, 0, 2147483647,
                 "the threshold size of memcpy when to use sdma memcpy, default is 2M")
 KUPL_CONFIG_INT(KUPL_CORES_PER_SDMA, 152, 1, 200,
                 "the number of the cores for each SDMA device")
+KUPL_CONFIG_INT(KUPL_ENABLE_SDMA, 1, 0, 1,
+                "enable the sdma acceleration (0: disable sdma and use the multi-thread memcpy path)")
 KUPL_CONFIG_INT(KUPL_KERNEL_CONCURRENCY, 0, 0, 1024,
                 "the kernel concurrency of kupl parallel for (0:the concurrency is set to the executors num)")
 KUPL_CONFIG_INT(KUPL_MAX_ACTIVE_LEVELS, 1, 1, 2,
@@ -67,7 +69,7 @@ KUPL_CONFIG_INT(KUPL_PTRACE_THREAD_BUFFER_SIZE, 3355443, 1, 10000000,
                 "the event number of the single thread profile trace")
 KUPL_CONFIG_INT(KUPL_ENABLE_HUGEPAGES, 0, 0, 1,
                 "enable for hugepages management in mpool")
-KUPL_CONFIG_INT(KUPL_MPOOL_ALIGN_SIZE, 64, 2, 2048,
+KUPL_CONFIG_INT(KUPL_MPOOL_ALIGN_SIZE, 64, 8, 2048,
                 "the alignment for memory allocation in mpool")
 
 /**

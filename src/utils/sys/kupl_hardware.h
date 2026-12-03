@@ -21,14 +21,6 @@
 extern "C" {
 #endif
 
-/**
- * @brief logical process
- */
-typedef struct kupl_compute_place {
-    int cpu_id;
-    int numa_id;
-} kupl_compute_place_t;
-
 typedef struct kupl_host_info {
     int init;
     int socket_cnt;
@@ -54,7 +46,10 @@ typedef enum kupl_arch_type {
 int kupl_host_info_init(void);
 
 /**
- * @brief cleanup the host info, @note when this function called all functions following can't be called
+ * @brief Release the host info.
+ *
+ * The libnuma backend keeps no heap state, so this is currently a no-op; the host info is nevertheless
+ * considered invalidated and must not be used afterwards.
  */
 void kupl_host_info_fini(void);
 
@@ -62,8 +57,6 @@ void kupl_host_info_fini(void);
  * @brief get the hardware topology information, @note must call @ref kupl_host_info_init() firstly
  */
 const kupl_host_info_t *kupl_get_host_info(void);
-
-kupl_compute_place_t kupl_get_compute_place(int gcid);
 
 /**
  * @brief print the host information

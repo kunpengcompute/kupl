@@ -30,6 +30,8 @@ typedef enum kupl_ult_kind {
 typedef struct kupl_ult {
     kupl_taskbase_t tb;
     kupl_ult_kind_t kind;
+    /* Reserved, never used: no allocation path puts anything here. Kept only so a future payload can be added
+     * without touching the layout; kupl_ult_deref() has no destructor hook yet. */
     char udata[];
 } kupl_ult_t;
 

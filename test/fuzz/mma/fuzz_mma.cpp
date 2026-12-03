@@ -474,10 +474,10 @@ void mma_base_example(int test_count)
         }
     }
 
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         double *data_a = (double*)DT_SetGetFixBlob(&g_Element[cnt++], sizeof(double) * M * K,
                                                    sizeof(double) * M * K, (char*)data_a_bak);
@@ -489,7 +489,6 @@ void mma_base_example(int test_count)
         KP36_32x16x1_F64F64F64_kernel(data_a, data_b, data_c);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 
     free(data_c_bak);
     free(data_b_bak);
@@ -509,10 +508,10 @@ void mma_32x32x2_example(int test_count)
     memset(pack_data_b_bak, 0, sizeof(bfloat16_t) * K * N);
     memset(data_d_bak, 0, sizeof(float) * (M * N + VER_STORE_LOWER_HALF));
 
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         bfloat16_t *pack_data_a = (bfloat16_t *)DT_SetGetFixBlob(
             &g_Element[cnt++], sizeof(bfloat16_t) * M * K, sizeof(bfloat16_t) * M * K, (char *)pack_data_a_bak);
@@ -524,7 +523,6 @@ void mma_32x32x2_example(int test_count)
         KP36_32x32x2_BF16BF16F32_kernel(pack_data_a, pack_data_b, data_d, K);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 
     free(data_d_bak);
     free(pack_data_b_bak);

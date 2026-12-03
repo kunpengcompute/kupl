@@ -89,11 +89,9 @@ typedef int (*kupl_sched_add_ready_tb_t)(void *sched, kupl_taskbase_t *tb);
 /**
  * @brief Get one tb from plugin scheduler
  *
- * @param [in] cp           the thread's topology position in CPU
- *
  * @return          get one tb, NULL for no tb or some errors happen
  */
-typedef kupl_taskbase_t *(*kupl_sched_get_ready_tb_t)(void *sched, kupl_compute_place_t cp);
+typedef kupl_taskbase_t *(*kupl_sched_get_ready_tb_t)(void *sched);
 
 /**
  * @brief Plugin's api

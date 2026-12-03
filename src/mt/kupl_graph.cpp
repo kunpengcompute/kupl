@@ -11,6 +11,7 @@
  */
 
 #include "kupl_graph.h"
+#include <exception>
 #include <unistd.h>
 #include "kupl.h"
 #include "core/kupl_core.h"
@@ -107,6 +108,11 @@ int kupl_graph_add_task(kupl_graph_h graph, kupl_task_desc_t *task_desc)
     if (kupl_unlikely(geid == KUPL_EXECUTOR_DEFAULT)) {
         return kupl_log_error_return(ERROR, "invoke KUPL functions on threads not managed by KUPL");
     }
+    // Validate deps before creating the task so that a bad desc cannot leak it.
+    if ((task_desc->field_mask & KUPL_TASK_DESC_FIELD_DEP) &&
+        kupl_unlikely(task_desc->ndep != 0 && task_desc->dep_list == nullptr)) {
+        return kupl_log_error_return(ERROR, "dep_list is nullptr");
+    }
     kupl_tb_desc_t *user_desc = (kupl_tb_desc_t *)task_desc;
     kupl_task_param_t task_param = {
         .super =
@@ -118,25 +124,29 @@ int kupl_graph_add_task(kupl_graph_h graph, kupl_task_desc_t *task_desc)
             },
         .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace = nullptr,
-        .udata_size = 0,
+        .udata = kupl::udata_none(),
     };
     kupl_task_t *task = kupl_task_init(&task_param, geid);
     if (kupl_unlikely(task == nullptr)) {
         return kupl_log_error_return(ERROR, "task create failed");
     }
     if (task_desc->field_mask & KUPL_TASK_DESC_FIELD_DEP) {
-        if (kupl_unlikely(task_desc->ndep != 0 && task_desc->dep_list == nullptr)) {
-            return kupl_log_error_return(ERROR, "dep_list is nullptr");
-        }
         int ret = kupl_dag_add_task(graph->dag, task, task_desc->dep_list, (uint32_t)task_desc->ndep, geid);
         if (ret == KUPL_ERROR) {
-            return KUPL_ERROR;
+            goto err_task;
         } else if (ret == KUPL_DAG_TASK_NOT_READY) {
             return KUPL_OK;
+        } else if (ret == KUPL_DAG_TASK_ERROR_LINKED) {
+            // The task is already referenced by the DAG; freeing it here would leave dangling nodes.
+            return kupl_log_error_return(ERROR, "dag add task failed after partial link");
         }
     }
     kupl_sched_add_tb(graph->sched, &task->tb);
     return KUPL_OK;
+
+err_task:
+    kupl_task_cleanup(task);
+    return KUPL_ERROR;
 }
 
 int kupl_graph_add_sgraph_task(kupl_graph_h graph, kupl_sgraph_task_desc_t *task_desc)
@@ -167,7 +177,7 @@ int kupl_graph_add_sgraph_task(kupl_graph_h graph, kupl_sgraph_task_desc_t *task
             },
         .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace = nullptr,
-        .udata_size = 0,
+        .udata = kupl::udata_none(),
     };
     kupl_task_t *task = kupl_task_init(&task_param, geid);
     if (kupl_unlikely(task == nullptr)) {
@@ -235,7 +245,7 @@ static kupl_always_inline int kupl_taskloop_linear(kupl_graph_h graph, kupl_task
             },
         .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace = nullptr,
-        .udata_size = sizeof(kupl_taskloop_args_t),
+        .udata = kupl::udata_raw(sizeof(kupl_taskloop_args_t)),
     };
     // 5 tasks assigned to 3 threads
     // min_tasks: 1, max_tasks: 2, extra_tasks: 2
@@ -331,7 +341,7 @@ static void kupl_taskloop_dispatch(void *dispatch_args)
             },
         .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace = nullptr,
-        .udata_size = sizeof(kupl_taskloop_args_t),
+        .udata = kupl::udata_raw(sizeof(kupl_taskloop_args_t)),
     };
     for (int64_t task_id = tasks_begin; task_id < tasks_end; task_id++) {
         kupl_task_h task_inner = kupl_task_init(&task_param, geid);
@@ -393,7 +403,7 @@ static kupl_always_inline int kupl_taskloop_concurrent(kupl_graph_h graph, kupl_
             },
         .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace = nullptr,
-        .udata_size = sizeof(kupl_taskloop_dispatch_args_t),
+        .udata = kupl::udata_raw(sizeof(kupl_taskloop_dispatch_args_t)),
     };
     KUPL_FOR_EACH_EGROUP_REV(desc->egroup, eid, eidx, {
         user_desc.executor_id = (int)eid;
@@ -538,17 +548,37 @@ int graph_submit(kupl_graph_h graph, kupl_task_desc_t *desc, const std::function
     if (kupl_unlikely(geid == KUPL_EXECUTOR_DEFAULT)) {
         return kupl_log_error_return(ERROR, "invoke KUPL functions on threads not managed by KUPL");
     }
-    kupl_task_h task = (kupl_task_h)kupl_memory_alloc(sizeof(kupl_task_t) + sizeof(lambda_func_data), geid);
+    // Validate deps before allocating the task so that a bad desc cannot leak it.
+    if ((desc->field_mask & KUPL_TASK_DESC_FIELD_DEP) && kupl_unlikely(desc->ndep != 0 && desc->dep_list == nullptr)) {
+        return kupl_log_error_return(ERROR, "dep_list is nullptr");
+    }
+    /*
+     * Copy the callable before acquiring anything: the copy may allocate, the move below cannot throw, so only
+     * this step fails without touching desc. A later failure does not roll desc back.
+     */
+    lambda_func_type staged;
+    try {
+        staged = func;
+    } catch (const std::exception &e) {
+        return kupl_log_error_return(ERROR, "graph_submit lambda copy failed: %s", e.what());
+    } catch (...) {
+        return kupl_log_error_return(ERROR, "graph_submit lambda copy failed: unknown exception");
+    }
+    /*
+     * A local spec keeps the allocation size, the destructor hook and the udata_init() check derived from one
+     * single type, so a mismatch between them is impossible.
+     */
+    kupl_udata_spec_t spec = kupl::udata_spec<lambda_func_data>();
+    kupl_task_h task = (kupl_task_h)kupl_memory_alloc(sizeof(kupl_task_t) + spec.size, geid);
     if (kupl_unlikely(task == nullptr)) {
         kupl_warn("task init failed");
         return KUPL_ERROR;
     }
     task->tb.ref = 1;
     KUPL_ATOMIC_ST(&task->tb.state, KUPL_TB_STATE_INIT);
+    task->udata_spec = spec;
 
-    lambda_func_data *data = reinterpret_cast<lambda_func_data *>(task->udata);
-    memset((void *)data, 0, sizeof(lambda_func_data));
-    data->func = func;
+    lambda_func_data *data = kupl::udata_init<lambda_func_data>(task->udata, spec, std::move(staged));
     desc->func = lambda_func;
     desc->args = data;
     kupl_task_param_t task_param = {
@@ -561,28 +591,31 @@ int graph_submit(kupl_graph_h graph, kupl_task_desc_t *desc, const std::function
             },
         .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace = task,
-        .udata_size = sizeof(lambda_func_data),
+        .udata = kupl::udata_none(),
     };
-    kupl_tb_init(&task->tb, &task_param.super, geid);
+    kupl_tb_init(&task->tb, &task_param.super);
     task->kind = task_param.kind;
     task->tb.ops = &task_ops;
     if (KUPL_ERROR == kupl_gnode_init(task->gnode)) {
-        kupl_task_cleanup(task);
-        return KUPL_ERROR;
+        goto err_task;
     }
     if (desc->field_mask & KUPL_TASK_DESC_FIELD_DEP) {
-        if (kupl_unlikely(desc->ndep != 0 && desc->dep_list == nullptr)) {
-            return kupl_log_error_return(ERROR, "dep_list is nullptr");
-        }
         int ret = kupl_dag_add_task(graph->dag, task, desc->dep_list, (uint32_t)desc->ndep, geid);
         if (ret == KUPL_ERROR) {
-            return KUPL_ERROR;
+            goto err_task;
         } else if (ret == KUPL_DAG_TASK_NOT_READY) {
             return KUPL_OK;
+        } else if (ret == KUPL_DAG_TASK_ERROR_LINKED) {
+            // The task is already referenced by the DAG; freeing it here would leave dangling nodes.
+            return kupl_log_error_return(ERROR, "dag add task failed after partial link");
         }
     }
     kupl_sched_add_tb(graph->sched, &task->tb);
     return KUPL_OK;
+
+err_task:
+    kupl_task_cleanup(task);
+    return KUPL_ERROR;
 }
 
 static int taskloop_check(kupl_graph_h graph, kupl_taskloop_desc_t *desc)
@@ -625,6 +658,7 @@ static int taskloop_linear(kupl_graph_h graph, kupl_taskloop_desc_t *desc, kupl_
         .args = nullptr,
         .executor_id = 0,
     };
+    kupl_udata_spec_t spec = kupl::udata_spec<kupl_taskloop_lambda_args_t>();
     kupl_task_param_t task_param = {
         .super =
             {
@@ -635,7 +669,7 @@ static int taskloop_linear(kupl_graph_h graph, kupl_taskloop_desc_t *desc, kupl_
             },
         .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace = nullptr,
-        .udata_size = sizeof(kupl_taskloop_lambda_args_t),
+        .udata = spec,
     };
     // 5 tasks assigned to 3 threads
     // min_tasks: 1, max_tasks: 2, extra_tasks: 2
@@ -655,15 +689,22 @@ static int taskloop_linear(kupl_graph_h graph, kupl_taskloop_desc_t *desc, kupl_
                 continue;
             }
             user_desc.executor_id = (int)eid;
+            /* Copy before the task is acquired: the copy may throw, the move below cannot. */
+            taskloop_lambda staged;
+            try {
+                staged = func;
+            } catch (const std::exception &e) {
+                return kupl_log_error_return(ERROR, "taskloop lambda copy failed: %s", e.what());
+            } catch (...) {
+                return kupl_log_error_return(ERROR, "taskloop lambda copy failed: unknown exception");
+            }
             kupl_task_h task_inner = kupl_task_init(&task_param, geid);
             if (kupl_unlikely(task_inner == nullptr)) {
                 return kupl_log_error_return(ERROR, "taskloop inner task create failed");
             }
             task_inner->tb.args = task_inner->udata;
-            kupl_taskloop_lambda_args_t *taskloop_args =
-                reinterpret_cast<kupl_taskloop_lambda_args_t *>(task_inner->udata);
-            memset((void *)taskloop_args, 0, sizeof(kupl_taskloop_lambda_args_t));
-            taskloop_args->lambda_func = func;
+            kupl_taskloop_lambda_args_t *taskloop_args = kupl::udata_init<kupl_taskloop_lambda_args_t>(
+                task_inner->udata, spec, kupl_nd_range_t{}, std::move(staged));
             kupl_range_t *nd_range_args = taskloop_args->range.nd_range;
             taskloop_args->range.dim = info->dim;
 
@@ -724,6 +765,7 @@ static void taskloop_dispatch(void *dispatch_args)
         .args = nullptr,
         .executor_id = (int)args->eid,
     };
+    kupl_udata_spec_t spec = kupl::udata_spec<kupl_taskloop_lambda_args_t>();
     kupl_task_param_t task_param = {
         .super =
             {
@@ -734,18 +776,28 @@ static void taskloop_dispatch(void *dispatch_args)
             },
         .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace = nullptr,
-        .udata_size = sizeof(kupl_taskloop_lambda_args_t),
+        .udata = spec,
     };
     for (int64_t task_id = tasks_begin; task_id < tasks_end; task_id++) {
+        /* Copy before the task is acquired: the copy may throw, the move below cannot. */
+        taskloop_lambda staged;
+        try {
+            staged = args->lambda_func;
+        } catch (const std::exception &e) {
+            kupl_error("taskloop lambda copy failed: %s", e.what());
+            return;
+        } catch (...) {
+            kupl_error("taskloop lambda copy failed: unknown exception");
+            return;
+        }
         kupl_task_h task_inner = kupl_task_init(&task_param, geid);
         if (kupl_unlikely(task_inner == nullptr)) {
             kupl_error("taskloop dispatch inner task create failed");
             return;
         }
         task_inner->tb.args = task_inner->udata;
-        kupl_taskloop_lambda_args_t *taskloop_args = reinterpret_cast<kupl_taskloop_lambda_args_t *>(task_inner->udata);
-        memset((void *)taskloop_args, 0, sizeof(kupl_taskloop_lambda_args_t));
-        taskloop_args->lambda_func = args->lambda_func;
+        kupl_taskloop_lambda_args_t *taskloop_args = kupl::udata_init<kupl_taskloop_lambda_args_t>(
+            task_inner->udata, spec, kupl_nd_range_t{}, std::move(staged));
         kupl_range_t *nd_range_args = taskloop_args->range.nd_range;
         taskloop_args->range.dim = info.dim;
         int64_t task_id_tmp = task_id;
@@ -782,6 +834,7 @@ static int taskloop_concurrent(kupl_graph_h graph, kupl_taskloop_desc_t *desc, k
         .args = nullptr,
         .executor_id = 0,
     };
+    kupl_udata_spec_t spec = kupl::udata_spec<kupl_taskloop_dispatch_lambda_args_t>();
     kupl_task_param_t task_param = {
         .super =
             {
@@ -792,23 +845,27 @@ static int taskloop_concurrent(kupl_graph_h graph, kupl_taskloop_desc_t *desc, k
             },
         .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace = nullptr,
-        .udata_size = sizeof(kupl_taskloop_dispatch_lambda_args_t),
+        .udata = spec,
     };
     KUPL_FOR_EACH_EGROUP_REV(desc->egroup, eid, eidx, {
         user_desc.executor_id = (int)eid;
+        /* Copy before the task is acquired: the copy may throw, the move below cannot. */
+        taskloop_lambda staged;
+        try {
+            staged = func;
+        } catch (const std::exception &e) {
+            return kupl_log_error_return(ERROR, "taskloop lambda copy failed: %s", e.what());
+        } catch (...) {
+            return kupl_log_error_return(ERROR, "taskloop lambda copy failed: unknown exception");
+        }
         kupl_task_h task = kupl_task_init(&task_param, geid);
         if (kupl_unlikely(task == nullptr)) {
             return kupl_log_error_return(ERROR, "taskloop distribute task create failed");
         }
         task->tb.args = task->udata;
-        auto args = reinterpret_cast<kupl_taskloop_dispatch_lambda_args_t *>(task->udata);
-        memset((void *)args, 0, sizeof(kupl_taskloop_dispatch_lambda_args_t));
-        args->eid = eid;
-        args->eidx = eidx;
-        args->graph = graph;
-        args->desc = desc;
-        args->info = *info;
-        args->lambda_func = func;
+        /* The udata payload is only constructed here: it is reached through task->tb.args at run time. */
+        kupl::udata_init<kupl_taskloop_dispatch_lambda_args_t>(task->udata, spec, eid, eidx, graph, desc, *info,
+                                                               std::move(staged));
         kupl_sched_add_tb(graph->sched, &task->tb);
     });
     return KUPL_OK;

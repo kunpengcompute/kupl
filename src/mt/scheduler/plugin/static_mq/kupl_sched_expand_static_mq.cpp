@@ -206,10 +206,9 @@ static int kupl_sched_expand_static_mq_add_tb(void *_sched, kupl_taskbase_t *tb)
     return queue_add_tb(sched->queues[eid], tb);
 }
 
-static kupl_taskbase_t *kupl_sched_expand_static_mq_get_tb(void *_sched, kupl_compute_place_t cp)
+static kupl_taskbase_t *kupl_sched_expand_static_mq_get_tb(void *_sched)
 {
     kupl_sched_expand_static_mq_t *sched = (kupl_sched_expand_static_mq_t *)_sched;
-    (void)cp;
     int eid = kupl_get_executor_num();
     if (kupl_unlikely(eid == KUPL_EIDCID_INIT)) {
         kupl_error("invoke KUPL functions on threads not managed by KUPL");

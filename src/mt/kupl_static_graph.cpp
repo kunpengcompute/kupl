@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 #include "kupl_static_graph.h"
+#include <exception>
 #include "core/kupl_core.h"
 #include "executor/backend/kupl_executor_backend.h"
 #include "executor/kupl_executor_group.h"
@@ -70,7 +71,7 @@ kupl_sgraph_node_h kupl_sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_d
             },
         .kind = KUPL_TASK_KIND_COMM_STATIC,
         .inplace = nullptr,
-        .udata_size = 0,
+        .udata = kupl::udata_none(),
     };
 
     kupl_task_t *task = kupl_task_init(&task_param, geid);
@@ -150,16 +151,37 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
     }
     int geid = kupl_get_executor_num();
 
-    kupl_task_h task = (kupl_task_h)kupl_memory_alloc(sizeof(kupl_task_t) + sizeof(lambda_func_data), geid);
+    /*
+     * Copy the callable before acquiring anything: the copy may allocate, the move below cannot throw, so only
+     * this step fails without touching desc. A later failure does not roll desc back.
+     */
+    lambda_func_type staged;
+    try {
+        staged = func;
+    } catch (const std::exception &e) {
+        kupl_error("sgraph_add_node lambda copy failed: %s", e.what());
+        return nullptr;
+    } catch (...) {
+        kupl_error("sgraph_add_node lambda copy failed: unknown exception");
+        return nullptr;
+    }
+
+    /*
+     * A local spec keeps the allocation size, the destructor hook and the udata_init() check derived from one
+     * single type, so a mismatch between them is impossible.
+     */
+    kupl_udata_spec_t spec = kupl::udata_spec<lambda_func_data>();
+    kupl_task_h task = (kupl_task_h)kupl_memory_alloc(sizeof(kupl_task_t) + spec.size, geid);
     if (kupl_unlikely(task == nullptr)) {
         kupl_warn("task init failed");
         return nullptr;
     }
     task->tb.ref = 1;
+    /* kupl_tb_init() does not set the state, and the allocation above is not zeroed. */
+    KUPL_ATOMIC_ST(&task->tb.state, KUPL_TB_STATE_INIT);
+    task->udata_spec = spec;
 
-    lambda_func_data *data = reinterpret_cast<lambda_func_data *>(task->udata);
-    memset((void *)data, 0, sizeof(lambda_func_data));
-    data->func = func;
+    lambda_func_data *data = kupl::udata_init<lambda_func_data>(task->udata, spec, std::move(staged));
     desc->func = lambda_func;
     desc->args = data;
 
@@ -182,7 +204,7 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
                                         .sgraph = sgraph,
                                         .count = &sgraph->task_count,
                                     }};
-    kupl_tb_init(&task->tb, &task_param.super, geid);
+    kupl_tb_init(&task->tb, &task_param.super);
     task->kind = KUPL_TASK_KIND_COMM_STATIC;
     task->tb.ops = &task_ops;
     if (KUPL_ERROR == kupl_gnode_init(task->gnode)) {

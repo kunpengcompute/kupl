@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include "secodeFuzz.h"
 #include "kupl.h"
+#include "fuzz_progress.h"
 
 #ifdef __cplusplus
 extern "C" {

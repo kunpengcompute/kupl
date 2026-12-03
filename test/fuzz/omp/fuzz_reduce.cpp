@@ -46,10 +46,10 @@ static inline void reduce_func(kupl_nd_range_t *nd_range, void *args, int tid, i
 
 void reduce_omp(int test_count)
 {
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         kupl_nd_range_t range;
         range.dim = 1;
@@ -67,8 +67,6 @@ void reduce_omp(int test_count)
         kupl_reduce_item_t rd_items[1] = {{ .buffer = buffer, .type = (kupl_datatype_t)rd_type, .op = (kupl_reduce_op_t)rd_op }};
         kupl_reduce_args_t rd_args = { .num = 1, .items = rd_items };
 
-        printf("dim: %d, %ld %ld %ld %ld\n", range.dim, range.nd_range[0].lower, range.nd_range[0].upper, range.nd_range[0].step, range.nd_range[0].blocksize);
-        printf("concurrency: %d\n", concurrency);
         kupl_parallel_for_desc_t desc = {
             .field_mask = KUPL_PARALLEL_FOR_DESC_FIELD_DEFAULT,
             .range = &range,
@@ -84,7 +82,6 @@ void reduce_omp(int test_count)
         }
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }
 
 void reduce_coverage()
@@ -121,11 +118,11 @@ void reduce_coverage()
 
 void reduce_pthread(int test_count)
 {
-    printf("start -- %s\n", __func__);
     reduce_coverage();
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         kupl_nd_range_t range;
         range.dim = *(int*)DT_SetGetNumberEnum(&g_Element[cnt++], dimInit, dimTable, dimCount, (char *)"dim");
@@ -152,5 +149,4 @@ void reduce_pthread(int test_count)
         kupl_parallel_for_reduce(&desc, reduce_func, nullptr, &rd_args);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

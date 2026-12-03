@@ -569,10 +569,10 @@ void copy_base_example(int test_count)
         }
     }
 
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         double *dst = (double*)DT_SetGetFixBlob(&g_Element[cnt++], sizeof(double) * M * N,
                                                 sizeof(double) * M * N, (char*)dst_bak);
@@ -582,7 +582,6 @@ void copy_base_example(int test_count)
         KP36_32x1_F64_TRANS_RM2CM_kernel(dst, src);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 
     free(src_bak);
     free(dst_bak);
