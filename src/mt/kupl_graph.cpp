@@ -107,6 +107,11 @@ int kupl_graph_add_task(kupl_graph_h graph, kupl_task_desc_t *task_desc)
     if (kupl_unlikely(geid == KUPL_EXECUTOR_DEFAULT)) {
         return kupl_log_error_return(ERROR, "invoke KUPL functions on threads not managed by KUPL");
     }
+    // Validate deps before creating the task so that a bad desc cannot leak it.
+    if ((task_desc->field_mask & KUPL_TASK_DESC_FIELD_DEP) &&
+        kupl_unlikely(task_desc->ndep != 0 && task_desc->dep_list == nullptr)) {
+        return kupl_log_error_return(ERROR, "dep_list is nullptr");
+    }
     kupl_tb_desc_t *user_desc = (kupl_tb_desc_t *)task_desc;
     kupl_task_param_t task_param = {
         .super =
@@ -125,18 +130,22 @@ int kupl_graph_add_task(kupl_graph_h graph, kupl_task_desc_t *task_desc)
         return kupl_log_error_return(ERROR, "task create failed");
     }
     if (task_desc->field_mask & KUPL_TASK_DESC_FIELD_DEP) {
-        if (kupl_unlikely(task_desc->ndep != 0 && task_desc->dep_list == nullptr)) {
-            return kupl_log_error_return(ERROR, "dep_list is nullptr");
-        }
         int ret = kupl_dag_add_task(graph->dag, task, task_desc->dep_list, (uint32_t)task_desc->ndep, geid);
         if (ret == KUPL_ERROR) {
-            return KUPL_ERROR;
+            goto err_task;
         } else if (ret == KUPL_DAG_TASK_NOT_READY) {
             return KUPL_OK;
+        } else if (ret == KUPL_DAG_TASK_ERROR_LINKED) {
+            // The task is already referenced by the DAG; freeing it here would leave dangling nodes.
+            return kupl_log_error_return(ERROR, "dag add task failed after partial link");
         }
     }
     kupl_sched_add_tb(graph->sched, &task->tb);
     return KUPL_OK;
+
+err_task:
+    kupl_task_cleanup(task);
+    return KUPL_ERROR;
 }
 
 int kupl_graph_add_sgraph_task(kupl_graph_h graph, kupl_sgraph_task_desc_t *task_desc)
@@ -538,6 +547,10 @@ int graph_submit(kupl_graph_h graph, kupl_task_desc_t *desc, const std::function
     if (kupl_unlikely(geid == KUPL_EXECUTOR_DEFAULT)) {
         return kupl_log_error_return(ERROR, "invoke KUPL functions on threads not managed by KUPL");
     }
+    // Validate deps before allocating the task so that a bad desc cannot leak it.
+    if ((desc->field_mask & KUPL_TASK_DESC_FIELD_DEP) && kupl_unlikely(desc->ndep != 0 && desc->dep_list == nullptr)) {
+        return kupl_log_error_return(ERROR, "dep_list is nullptr");
+    }
     kupl_task_h task = (kupl_task_h)kupl_memory_alloc(sizeof(kupl_task_t) + sizeof(lambda_func_data), geid);
     if (kupl_unlikely(task == nullptr)) {
         kupl_warn("task init failed");
@@ -567,22 +580,25 @@ int graph_submit(kupl_graph_h graph, kupl_task_desc_t *desc, const std::function
     task->kind = task_param.kind;
     task->tb.ops = &task_ops;
     if (KUPL_ERROR == kupl_gnode_init(task->gnode)) {
-        kupl_task_cleanup(task);
-        return KUPL_ERROR;
+        goto err_task;
     }
     if (desc->field_mask & KUPL_TASK_DESC_FIELD_DEP) {
-        if (kupl_unlikely(desc->ndep != 0 && desc->dep_list == nullptr)) {
-            return kupl_log_error_return(ERROR, "dep_list is nullptr");
-        }
         int ret = kupl_dag_add_task(graph->dag, task, desc->dep_list, (uint32_t)desc->ndep, geid);
         if (ret == KUPL_ERROR) {
-            return KUPL_ERROR;
+            goto err_task;
         } else if (ret == KUPL_DAG_TASK_NOT_READY) {
             return KUPL_OK;
+        } else if (ret == KUPL_DAG_TASK_ERROR_LINKED) {
+            // The task is already referenced by the DAG; freeing it here would leave dangling nodes.
+            return kupl_log_error_return(ERROR, "dag add task failed after partial link");
         }
     }
     kupl_sched_add_tb(graph->sched, &task->tb);
     return KUPL_OK;
+
+err_task:
+    kupl_task_cleanup(task);
+    return KUPL_ERROR;
 }
 
 static int taskloop_check(kupl_graph_h graph, kupl_taskloop_desc_t *desc)
