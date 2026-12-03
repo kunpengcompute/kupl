@@ -204,7 +204,7 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
                                         .sgraph = sgraph,
                                         .count = &sgraph->task_count,
                                     }};
-    kupl_tb_init(&task->tb, &task_param.super, geid);
+    kupl_tb_init(&task->tb, &task_param.super);
     task->kind = KUPL_TASK_KIND_COMM_STATIC;
     task->tb.ops = &task_ops;
     if (KUPL_ERROR == kupl_gnode_init(task->gnode)) {

@@ -593,7 +593,7 @@ int graph_submit(kupl_graph_h graph, kupl_task_desc_t *desc, const std::function
         .inplace = task,
         .udata = kupl::udata_none(),
     };
-    kupl_tb_init(&task->tb, &task_param.super, geid);
+    kupl_tb_init(&task->tb, &task_param.super);
     task->kind = task_param.kind;
     task->tb.ops = &task_ops;
     if (KUPL_ERROR == kupl_gnode_init(task->gnode)) {

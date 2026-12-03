@@ -127,13 +127,13 @@ static int kupl_sched_hybrid_add_tb(void *sched, kupl_taskbase_t *tb)
                                                                  tb);
 }
 
-static kupl_taskbase_t *kupl_sched_hybrid_get_tb(void *sched, kupl_compute_place_t cp)
+static kupl_taskbase_t *kupl_sched_hybrid_get_tb(void *sched)
 {
     kupl_sched_hybrid_t *sched_hybrid = (kupl_sched_hybrid_t *)sched;
     kupl_taskbase_t *tb = nullptr;
     for (int i = 0; i < KUPL_SCHED_PLUGINS_SELECT_NUM; i++) {
         if (KUPL_ATOMIC_LD_RLX(&sched_hybrid->hybrid_plugin[i].plugin_using)) {
-            tb = sched_hybrid->hybrid_plugin[i].plugin.get_tb(sched_hybrid->hybrid_plugin[i].plugin_sched, cp);
+            tb = sched_hybrid->hybrid_plugin[i].plugin.get_tb(sched_hybrid->hybrid_plugin[i].plugin_sched);
             if (tb != nullptr) {
                 break;
             }

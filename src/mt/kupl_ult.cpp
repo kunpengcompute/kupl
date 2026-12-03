@@ -49,7 +49,7 @@ kupl_ult_h kupl_ult_init(kupl_ult_param_t *param, int geid)
         }
         ult->tb.ref = 1;
     }
-    kupl_tb_init(&ult->tb, &param->super, geid);
+    kupl_tb_init(&ult->tb, &param->super);
     ult->kind = param->kind;
     ult->tb.ops = &ult_ops;
     KUPL_ATOMIC_ST(&ult->tb.state, KUPL_TB_STATE_INIT);

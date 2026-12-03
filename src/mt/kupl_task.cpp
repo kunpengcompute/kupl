@@ -69,7 +69,7 @@ kupl_task_h kupl_task_init(kupl_task_param_t *param, int geid)
         task->tb.ref = 1;
         task->udata_spec = param->udata;
     }
-    kupl_tb_init(&task->tb, &param->super, geid);
+    kupl_tb_init(&task->tb, &param->super);
     task->kind = param->kind;
     task->tb.ops = &task_ops;
     if (KUPL_ERROR == kupl_gnode_init(task->gnode)) {

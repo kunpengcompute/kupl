@@ -30,11 +30,6 @@ static kupl_host_info_t g_host_info = {
     .avail_pu_cnt = 0,
 };
 
-static kupl_compute_place_t g_cp = {
-    .cpu_id = 0,
-    .numa_id = 0,
-};
-
 int kupl_host_info_init()
 {
     if (g_host_info.init) {
@@ -86,12 +81,6 @@ void kupl_host_info_fini()
 const kupl_host_info_t *kupl_get_host_info()
 {
     return &g_host_info;
-}
-
-kupl_compute_place_t kupl_get_compute_place(int gcid)
-{
-    (void)gcid;
-    return g_cp;
 }
 
 void kupl_host_info_print()
