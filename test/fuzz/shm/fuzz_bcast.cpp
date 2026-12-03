@@ -42,7 +42,6 @@ static int oob_allgather_callback(const void *sendbuf, void *recvbuf, int size, 
         case KUPL_SHM_DATATYPE_DOUBLE:
             return MPI_Allgather(sendbuf, size, MPI_DOUBLE, recvbuf, size, MPI_DOUBLE, (MPI_Comm)group);
         default:
-            fprintf(stderr, "not support datatype");
             return KUPL_ERROR;
     }
 }
@@ -75,28 +74,27 @@ static void kupl_shm_type_size(kupl_shm_datatype datatype, int *size)
 
 void bcast_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     int myid;
     int numprocs;
     MPI_Comm comm = MPI_COMM_WORLD;
     MPI_Comm_size(comm, &numprocs);
     MPI_Comm_rank(comm, &myid);
-    kupl_shm_comm_h kupl_comm = nullptr;
-    kupl_shm_win_h win = nullptr;
     kupl_shm_oob_cb_t oob_cbs;
     kupl_shm_oob_cb_h oob_cbs_h = &oob_cbs;
     oob_cbs_h->oob_allgather = oob_allgather_callback;
     oob_cbs_h->oob_barrier = oob_barrier_callback;
-    void *win_alloc_buffer = nullptr;
-    kupl_shm_request_h request = nullptr;
 
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
+        /* Fresh handles per iteration: a failed create/alloc does not clear its output, so carrying the
+         * previous round's freed handle over would turn a failure check into a use-after-free. */
+        kupl_shm_comm_h kupl_comm = nullptr;
+        kupl_shm_win_h win = nullptr;
+        void *win_alloc_buffer = nullptr;
+        kupl_shm_request_h request = nullptr;
         int ret = kupl_shm_comm_create(numprocs, myid, getpid(), oob_cbs_h, (void *)comm, &kupl_comm);
-        if (ret != KUPL_OK) {
-            fprintf(stderr, "kupl_shm_comm_create failed\n");
-        }
 
         int count = *(int *)DT_SetGetNumberRange(&g_Element[0], RANGE_COUNT_MIN, RANGE_COUNT_MIN, RANGE_COUNT_MAX);
         int datatype_idx =
@@ -106,43 +104,33 @@ void bcast_example(int test_count)
         MPI_Bcast(&datatype_idx, 1, MPI_INT, 0, comm);
         MPI_Bcast(&root, 1, MPI_INT, 0, comm);
 
+        /* MPI_Bcast is collective on MPI_COMM_WORLD, so the skip has to stay after it. */
+        if (ret != KUPL_OK) {
+            continue;
+        }
+
         kupl_shm_datatype_t datatype = datatype_list[datatype_idx];
         int type_size;
         kupl_shm_type_size(datatype, &type_size);
         size_t buf_size = count * type_size;
         ret = kupl_shm_win_alloc(buf_size, kupl_comm, &win_alloc_buffer, &win);
-        if (ret != KUPL_OK) {
-            fprintf(stderr, "kupl_shm_win_alloc failed\n");
-        }
-        ret = kupl_shm_bcast_init(win_alloc_buffer, count, datatype, root, kupl_comm, &request);
-        if (ret != KUPL_OK) {
-            fprintf(stderr, "kupl_shm_bcast_init failed\n");
-        } else {
-            /*
-             * kupl_shm_request_start() takes ownership of the request and frees it when it fails, so the
-             * request must not be waited on or freed again here. Freeing it twice corrupts the heap and the
-             * comm->request_list it was unlinked from.
-             */
-            ret = kupl_shm_request_start(request);
-            if (ret != KUPL_OK) {
-                fprintf(stderr, "kupl_shm_request_start failed\n");
-            } else {
-                kupl_shm_request_wait(request);
-                ret = kupl_shm_request_free(request);
-                if (ret != KUPL_OK) {
-                    fprintf(stderr, "kupl_shm_request_free failed\n");
+        if (ret == KUPL_OK) {
+            ret = kupl_shm_bcast_init(win_alloc_buffer, count, datatype, root, kupl_comm, &request);
+            if (ret == KUPL_OK) {
+                /*
+                 * kupl_shm_request_start() takes ownership of the request and frees it when it fails, so the
+                 * request must not be waited on or freed again here. Freeing it twice corrupts the heap and the
+                 * comm->request_list it was unlinked from.
+                 */
+                ret = kupl_shm_request_start(request);
+                if (ret == KUPL_OK) {
+                    kupl_shm_request_wait(request);
+                    kupl_shm_request_free(request);
                 }
             }
+            kupl_shm_win_free(win);
         }
-        ret = kupl_shm_win_free(win);
-        if (ret != KUPL_OK) {
-            fprintf(stderr, "kupl_shm_win_free failed\n");
-        }
-        ret = kupl_shm_comm_destroy(kupl_comm);
-        if (ret != KUPL_OK) {
-            fprintf(stderr, "kupl_shm_comm_destroy failed\n");
-        }
+        kupl_shm_comm_destroy(kupl_comm);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

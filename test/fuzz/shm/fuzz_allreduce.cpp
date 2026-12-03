@@ -60,7 +60,6 @@ static int oob_allgather_callback(const void *sendbuf, void *recvbuf, int size, 
         case KUPL_SHM_DATATYPE_DOUBLE:
             return MPI_Allgather(sendbuf, size, MPI_DOUBLE, recvbuf, size, MPI_DOUBLE, (MPI_Comm)group);
         default:
-            fprintf(stderr, "not support datatype\n");
             return KUPL_ERROR;
     }
 }
@@ -117,7 +116,6 @@ static void kupl_shm_type_size(kupl_shm_datatype datatype, int *size)
 
 void allreduce_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     int myid;
     int numprocs;
@@ -130,6 +128,7 @@ void allreduce_example(int test_count)
     oob_cbs_h->oob_barrier = oob_barrier_callback;
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         kupl_shm_comm_h kupl_comm = nullptr;
         kupl_shm_win_h send_win = nullptr;
         kupl_shm_win_h recv_win = nullptr;
@@ -170,9 +169,7 @@ void allreduce_example(int test_count)
                      * request must not be freed again on that path.
                      */
                     ret = kupl_shm_request_start(request);
-                    if (ret != KUPL_OK) {
-                        fprintf(stderr, "kupl_shm_request_start failed\n");
-                    } else {
+                    if (ret == KUPL_OK) {
                         kupl_shm_request_wait(request);
                         kupl_shm_request_free(request);
                     }
@@ -189,5 +186,4 @@ void allreduce_example(int test_count)
         }
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

@@ -15,6 +15,8 @@
 #include <string>
 #include "common/fuzz_common.h"
 
+FUZZ_PROGRESS_DEFINE_STATE();
+
 fuzz_cmd_t g_cmdtable[] = {
     {"egroup", egroup_example},
     {"parallel_for", parallel_for_static_example},
@@ -43,48 +45,47 @@ fuzz_cmd_t g_pthread_table[] = {
     {"proc_bind", proc_bind_example},
 };
 
+static void run_cmd_table(fuzz_cmd_t *table, size_t cmd_count, const char *case_name, int test_count)
+{
+    if (strcmp(case_name, "all") == 0) {
+        for (size_t i = 0; i < cmd_count; i++) {
+            fuzz_progress_case_begin(table[i].cmd, i + 1, cmd_count, test_count);
+            table[i].func(test_count);
+            fuzz_progress_case_end();
+        }
+        return;
+    }
+    for (size_t i = 0; i < cmd_count; i++) {
+        if (strcmp(case_name, table[i].cmd) == 0) {
+            fuzz_progress_case_begin(table[i].cmd, 1, 1, test_count);
+            table[i].func(test_count);
+            fuzz_progress_case_end();
+            return;
+        }
+    }
+}
+
 int main(int argc, const char *argv[])
 {
+    /* Fuzz input is invalid by design: silence the library logs unless the user overrides the level. */
+    setenv("KUPL_LOG_LEVEL", "4", 0);
+    fuzz_progress_init(1);
+
     if (argc < MIN_ARGUMENT_NUM) {
         printf("argc num error!\n");
         return 1;
     }
 
+    int test_count = atoi(argv[COUNT_INDEX]);
     printf("case = %s, count = %s\n", argv[CASE_INDEX], argv[COUNT_INDEX]);
 
-    const char* backend = getenv("KUPL_EXECUTOR_BACKEND");
-    std::string backend_str = backend ? std::string(backend) : std::string("omp");
+    const char *backend = getenv("KUPL_EXECUTOR_BACKEND");
+    std::string backend_str = backend != nullptr ? std::string(backend) : std::string("omp");
     if (backend_str == "pthread") {
-        if (strcmp(argv[CASE_INDEX], "all") == 0) {
-            for (size_t i = 0; i < sizeof(g_pthread_table) / sizeof(g_pthread_table[0]); i++) {
-                g_pthread_table[i].func(atoi(argv[COUNT_INDEX]));
-                printf("case = %s, count = %s ... finished\n", argv[CASE_INDEX], argv[COUNT_INDEX]);
-            }
-        } else {
-            for (size_t i = 0; i < sizeof(g_pthread_table) / sizeof(g_pthread_table[0]); i++) {
-                if (strcmp(argv[CASE_INDEX], g_pthread_table[i].cmd) == 0) {
-                    g_pthread_table[i].func(atoi(argv[COUNT_INDEX]));
-                    printf("case = %s, count = %s ... finished\n", argv[CASE_INDEX], argv[COUNT_INDEX]);
-                    break;
-                }
-            }
-        }
+        run_cmd_table(g_pthread_table, sizeof(g_pthread_table) / sizeof(g_pthread_table[0]), argv[CASE_INDEX],
+                      test_count);
         return 0;
     }
-
-    if (strcmp(argv[CASE_INDEX], "all") == 0) {
-        for (size_t i = 0; i < sizeof(g_cmdtable) / sizeof(g_cmdtable[0]); i++) {
-            g_cmdtable[i].func(atoi(argv[COUNT_INDEX]));
-            printf("case = %s, count = %s ... finished\n", argv[CASE_INDEX], argv[COUNT_INDEX]);
-        }
-    } else {
-        for (size_t i = 0; i < sizeof(g_cmdtable) / sizeof(g_cmdtable[0]); i++) {
-            if (strcmp(argv[CASE_INDEX], g_cmdtable[i].cmd) == 0) {
-                g_cmdtable[i].func(atoi(argv[COUNT_INDEX]));
-                printf("case = %s, count = %s ... finished\n", argv[CASE_INDEX], argv[COUNT_INDEX]);
-                break;
-            }
-        }
-    }
+    run_cmd_table(g_cmdtable, sizeof(g_cmdtable) / sizeof(g_cmdtable[0]), argv[CASE_INDEX], test_count);
     return 0;
 }

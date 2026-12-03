@@ -194,10 +194,10 @@ void tensor_base_example(int test_count)
     }
     float out[N] = {0};
 
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         float *a = (float *)DT_SetGetFixBlob(&g_Element[cnt++], sizeof(float) * N, sizeof(float) * N, (char *)a_bak);
 
@@ -211,5 +211,4 @@ void tensor_base_example(int test_count)
         copy(TiledCopy<Ops<KP36_VEC_STORE>, Shape<Int<1>>>{}, t_out, v_r);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

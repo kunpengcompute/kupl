@@ -100,11 +100,11 @@ void queue_event_example(int test_count)
 {
     char name_bak[NAME_LEN] = "00000";
     int num_executors = kupl_get_num_executors();
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     invalid_example();
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int index = *(int*)DT_SetGetS32(&g_Element[cnt++], 1);
         auto q1 = kupl_queue_acquire(index);
@@ -186,16 +186,15 @@ void queue_event_example(int test_count)
         kupl_queue_destroy(q1);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }
 
 void queue_priority_example(int test_count)
 {
     char name_bak[NAME_LEN] = "00000";
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int least_priority, greatest_priority;
         kupl_get_queue_priority_range(&least_priority, &greatest_priority);
@@ -229,5 +228,4 @@ void queue_priority_example(int test_count)
         kupl_queue_destroy(queue2);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }
