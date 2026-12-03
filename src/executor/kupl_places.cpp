@@ -508,14 +508,15 @@ int kupl_get_num_places(void)
 
 int kupl_get_place_cpuset(int place_id, cpu_set_t *cpuset)
 {
-    if (kupl_unlikely(cpuset == nullptr)) {
+    /* A null output buffer or a places module which is not initialized leaves nothing to report. */
+    if (kupl_unlikely(cpuset == nullptr || g_places == nullptr)) {
         return KUPL_ERROR;
     }
     if (place_id == KUPL_PLACES_DEFAULT) {
         *cpuset = full_mask;
         return KUPL_OK;
     }
-    if (kupl_unlikely(place_id < 0 || place_id >= g_num_places || g_places == nullptr)) {
+    if (kupl_unlikely(place_id < 0 || place_id >= g_num_places)) {
         return KUPL_ERROR;
     }
     *cpuset = g_places[place_id];
@@ -571,6 +572,8 @@ void kupl_places_fini()
         return;
     }
     kupl_safe_free(g_places);
+    /* Drop the stale topology so a later init starts from a known state. */
+    CPU_ZERO(&full_mask);
     g_num_places = 0;
 }
 
