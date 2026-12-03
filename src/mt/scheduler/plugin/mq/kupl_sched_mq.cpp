@@ -525,7 +525,7 @@ static kupl_taskbase_t *kupl_sched_mq_get_tb(void *_sched, kupl_compute_place_t 
     kupl_sched_mq_t *sched = (kupl_sched_mq_t *)_sched;
     (void)cp;
     int executor_id = kupl_get_executor_num();
-    if (kupl_unlikely(executor_id == KUPL_EXECUTOR_DEFAULT)) {
+    if (kupl_unlikely(executor_id < 0 || executor_id >= sched->num_executors)) {
         kupl_assertv(false, "invoke KUPL functions on threads not managed by KUPL");
         return nullptr;
     }
