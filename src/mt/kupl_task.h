@@ -15,6 +15,7 @@
 #include "kupl.h"
 #include "mt/kupl_taskbase.h"
 #include "mt/kupl_dag.h"
+#include "tools/struct/kupl_udata.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,14 +35,19 @@ typedef struct kupl_task {
     kupl_taskbase_t tb;
     kupl_task_kind_t kind;
     kupl_gnode_t gnode;
+    /* How to destroy what lives in udata[]: destroy is nullptr for plain bytes. Must not throw. */
+    kupl_udata_spec_t udata_spec;
     char udata[];
 } kupl_task_t;
+
+/* udata starts right after the task, so it is aligned exactly like the task itself. */
+static_assert(sizeof(kupl_task_t) % KUPL_UDATA_ALIGN == 0, "task udata is not aligned for its payload");
 
 typedef struct kupl_task_param {
     kupl_tb_param_t super;
     kupl_task_kind_t kind;
     kupl_task_t *inplace;
-    size_t udata_size;
+    kupl_udata_spec_t udata;
 } kupl_task_param_t;
 
 kupl_task_h kupl_task_init(kupl_task_param_t *param, int geid);
@@ -61,6 +67,9 @@ static kupl_always_inline void kupl_task_deref(kupl_taskbase_t *tb, int geid)
     }
     kupl_task_h task = (kupl_task_h)tb;
     if (KUPL_ATOMIC_SUB_RLX(&tb->ref, 1) == 1) {
+        if (task->udata_spec.destroy != nullptr) {
+            task->udata_spec.destroy(task->udata);
+        }
         if (task->tb.name != nullptr) {
             kupl_free_inner(task->tb.name);
             task->tb.name = nullptr;
@@ -82,7 +91,7 @@ static kupl_always_inline bool kupl_static_task_check(kupl_taskbase_t *tb)
 
 kupl_task_h kupl_task_create();
 
-kupl_task_h kupl_task_create_with_udata(size_t udata_size);
+kupl_task_h kupl_task_create_with_udata(kupl_udata_spec_t udata);
 
 void kupl_task_cleanup(kupl_task_h task);
 

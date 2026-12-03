@@ -38,7 +38,7 @@ TEST(test_dag_inner, kupl_gnode_init)
         },
         .kind           = KUPL_TASK_KIND_COMM_DYNAMIC,
         .inplace        = nullptr,
-        .udata_size     = 0,
+        .udata          = kupl::udata_none(),
     };
     int geid = kupl_get_global_executor_id();
     g_task0 = kupl_task_init(&param, geid);

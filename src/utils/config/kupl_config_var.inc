@@ -67,7 +67,7 @@ KUPL_CONFIG_INT(KUPL_PTRACE_THREAD_BUFFER_SIZE, 3355443, 1, 10000000,
                 "the event number of the single thread profile trace")
 KUPL_CONFIG_INT(KUPL_ENABLE_HUGEPAGES, 0, 0, 1,
                 "enable for hugepages management in mpool")
-KUPL_CONFIG_INT(KUPL_MPOOL_ALIGN_SIZE, 64, 2, 2048,
+KUPL_CONFIG_INT(KUPL_MPOOL_ALIGN_SIZE, 64, 8, 2048,
                 "the alignment for memory allocation in mpool")
 
 /**

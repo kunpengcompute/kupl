@@ -491,7 +491,7 @@ static kupl_always_inline int kupl_task_policy_impl(kupl_pf_t &pf, SetupFunc set
                 .super = {.type = KUPL_TB_TYPE_TASK, .user_desc = &user_desc, .graph = graph, .count = &task_cnt_ref},
                 .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
                 .inplace = nullptr,
-                .udata_size = sizeof(kupl_task_args_t)};
+                .udata = kupl::udata_raw(sizeof(kupl_task_args_t))};
             kupl_task_h task = kupl_task_init(&task_param, geid);
             if (kupl_unlikely(task == nullptr)) {
                 kupl_error("task create failed");

@@ -21,14 +21,14 @@
 #include "tools/profile/kupl_profile.h"
 #include "tools/profile/kupl_profile_trace.h"
 
-kupl_task_h kupl_task_create_with_udata(size_t udata_size)
+kupl_task_h kupl_task_create_with_udata(kupl_udata_spec_t udata)
 {
-    if (kupl_unlikely(udata_size >= KUPL_MAX_MALLOC_SIZE)) {
+    if (kupl_unlikely(udata.size >= KUPL_MAX_MALLOC_SIZE)) {
         return nullptr;
     }
     int geid = kupl_get_executor_num();
     KUPL_PTRACE_START(KUPL_PTRACE_TASK_CREATE);
-    kupl_task_h task = (kupl_task_h)kupl_memory_calloc(sizeof(kupl_task_t) + udata_size, geid);
+    kupl_task_h task = (kupl_task_h)kupl_memory_calloc(sizeof(kupl_task_t) + udata.size, geid);
     if (kupl_unlikely(task == nullptr)) {
         kupl_warn("task create failed");
         return nullptr;
@@ -36,6 +36,7 @@ kupl_task_h kupl_task_create_with_udata(size_t udata_size)
     task->tb.type = KUPL_TB_TYPE_TASK;
     task->tb.ops = &task_ops;
     task->tb.ref = 1;
+    task->udata_spec = udata;
     KUPL_ATOMIC_ST(&task->tb.state, KUPL_TB_STATE_CREATED);
     KUPL_PTRACE_END(KUPL_PTRACE_TASK_CREATE);
     kupl_debug("task_create");
@@ -44,28 +45,38 @@ kupl_task_h kupl_task_create_with_udata(size_t udata_size)
 
 kupl_task_h kupl_task_create()
 {
-    return kupl_task_create_with_udata(0);
+    return kupl_task_create_with_udata(kupl::udata_none());
 }
 
 kupl_task_h kupl_task_init(kupl_task_param_t *param, int geid)
 {
     kupl_task_h task;
     KUPL_PTRACE_START(KUPL_PTRACE_TASK_INIT);
+    /*
+     * An in-place task already owns its udata[] block: both its size and its destructor were decided when it
+     * was created (kupl_event_create_with_udata() registers them), so this branch only bumps the reference
+     * count. It must not read param->udata, which in-place callers do not set.
+     */
     if (param->inplace != nullptr) {
         task = param->inplace;
         task->tb.ref += 1;
     } else {
-        task = (kupl_task_h)kupl_memory_alloc(sizeof(kupl_task_t) + param->udata_size, geid);
+        task = (kupl_task_h)kupl_memory_alloc(sizeof(kupl_task_t) + param->udata.size, geid);
         if (kupl_unlikely(task == nullptr)) {
             kupl_warn("task init failed");
             return nullptr;
         }
         task->tb.ref = 1;
+        task->udata_spec = param->udata;
     }
     kupl_tb_init(&task->tb, &param->super, geid);
     task->kind = param->kind;
     task->tb.ops = &task_ops;
     if (KUPL_ERROR == kupl_gnode_init(task->gnode)) {
+        if (param->inplace == nullptr) {
+            /* The udata payload is constructed by the caller after this function returns, so nothing to destroy. */
+            task->udata_spec.destroy = nullptr;
+        }
         kupl_task_cleanup(task);
         return nullptr;
     }
