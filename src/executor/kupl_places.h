@@ -82,7 +82,7 @@ static kupl_always_inline int kupl_str_to_int(char const *str)
     return result;
 }
 
-static kupl_always_inline int kupl_match_string(const char *token, char *buf, char **end)
+static kupl_always_inline int kupl_match_string(const char *token, const char *buf, const char **end)
 {
     while (*token && *buf) {
         char ct = *token, cb = *buf;
@@ -104,6 +104,19 @@ static kupl_always_inline int kupl_match_string(const char *token, char *buf, ch
     *end = buf;
     return 1;
 }
+
+/**
+ * @brief Parse a place list into the global places array.
+ *
+ * The syntax is the OpenMP place list grammar: {proc-list}, num, place:count and place:count:stride.
+ * A negative stride walks the processor numbers downwards. A place is a set, so a processor that is
+ * listed twice is counted once; processors outside the machine or outside the current affinity are
+ * skipped with a warning, and a place left without any processor is dropped.
+ *
+ * @param [in] placelist  NUL terminated place list
+ * @return KUPL_OK, or KUPL_ERROR when placelist is null or the syntax is invalid
+ */
+int kupl_parse_places(const char *placelist);
 
 void kupl_process_places_affinity();
 

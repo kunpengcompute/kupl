@@ -237,12 +237,7 @@ elif [[ "${BUILD_KIND}" == "test" || "${BUILD_KIND}" == "cida" ]]; then
   else
     KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq numactl -N 0 "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=-*hbw*:*kupl_mem_*"
   fi
-  KUPL_EXECUTOR_COUNT=4 KUPL_DISPLAY_AFFINITY=1 KUPL_PLACES="cores(3)" KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=test_executor.kupl_proc_bind"
-  KUPL_EXECUTOR_COUNT=4 KUPL_DISPLAY_AFFINITY=1 KUPL_PLACES="numa_domains" KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=test_executor.kupl_proc_bind"
-  KUPL_EXECUTOR_COUNT=4 KUPL_DISPLAY_AFFINITY=1 KUPL_PLACES="sockets" KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=test_executor.kupl_proc_bind"
-  KUPL_EXECUTOR_COUNT=4 KUPL_DISPLAY_AFFINITY=1 KUPL_PLACES="{0,3,6}:4:2" KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=test_executor.kupl_proc_bind"
-  KUPL_EXECUTOR_COUNT=4 KUPL_DISPLAY_AFFINITY=1 KUPL_PROC_BIND=false KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=test_executor.kupl_proc_bind"
-  KUPL_EXECUTOR_COUNT=4 KUPL_DISPLAY_AFFINITY=1 KUPL_PROC_BIND=close KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=test_executor.kupl_proc_bind"
+  KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=kupl_places_parse_test.sockets_*:kupl_places_parse_test.numa_*"
 
   # With sdma ready every large pinned copy takes the sdma path; disable it once so the multi-thread
   # fallbacks of kupl_memcpy() and kupl_memcpy2d() are covered on an sdma machine too.
