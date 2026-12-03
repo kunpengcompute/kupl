@@ -12,6 +12,8 @@
 #include "gtest/gtest.h"
 #include <unistd.h>
 #include <atomic>
+#include <chrono>
+#include <thread>
 #include "kupl.h"
 
 static void task_inc(void *args)
@@ -26,7 +28,7 @@ static void task_void(void *args)
 
 static void task_delay(void *args)
 {
-    sleep(1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
 class test_queue_event : public testing::Test {

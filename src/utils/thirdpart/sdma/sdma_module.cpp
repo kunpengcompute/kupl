@@ -17,6 +17,7 @@
 #include "utils/debug/kupl_log.h"
 #include "utils/sys/kupl_compiler.h"
 #include "utils/sys/kupl_hardware.h"
+#include "utils/config/kupl_config.h"
 #include "executor/backend/kupl_executor_backend.h"
 
 static kupl_dl_module_t *g_sdma_module = nullptr;
@@ -263,6 +264,12 @@ kupl_sdma_core_chn_t kupl_sdma_get_core_chn(void)
 int kupl_sdma_module_init()
 {
     if (kupl_unlikely(g_sdma_ready)) {
+        return KUPL_OK;
+    }
+    /* The switch is checked before the arch probe so the multi-thread memcpy fallback can be exercised on an sdma
+       machine; the rest of the module already gates every path on kupl_sdma_is_ready(). */
+    if (kupl_config_get_value(KUPL_ENABLE_SDMA) == 0) {
+        kupl_info("sdma disabled by KUPL_ENABLE_SDMA=0");
         return KUPL_OK;
     }
     if (kupl_arch_detect() != KUPL_CPU_HISILICOM_920F) {

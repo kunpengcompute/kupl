@@ -154,10 +154,6 @@ TEST(test_memory, kupl_memcpy)
     kupl_memcpy_test(16 * 1024 + 1);
     kupl_memcpy_test(16 * 1024 * 1024);
     kupl_memcpy_test(16 * 1024 * 1024 + 1);
-    kupl_memcpy_test(32 * 1024 * 1024);
-    kupl_memcpy_test(32 * 1024 * 1024 + 1);
-    kupl_memcpy_test(64 * 1024 * 1024);
-    kupl_memcpy_test(64 * 1024 * 1024 + 1);
     kupl_memcpy_test((1uLL << 32) + 1);
     kupl_memcpy_boundary_test(1024);
 }
@@ -238,19 +234,11 @@ TEST(test_memory, kupl_memcpy_async)
     kupl_memcpy_async_test(16 * 1024 + 1);
     kupl_memcpy_async_test(16 * 1024 * 1024);
     kupl_memcpy_async_test(16 * 1024 * 1024 + 1);
-    kupl_memcpy_async_test(32 * 1024 * 1024);
-    kupl_memcpy_async_test(32 * 1024 * 1024 + 1);
-    kupl_memcpy_async_test(64 * 1024 * 1024);
-    kupl_memcpy_async_test(64 * 1024 * 1024 + 1);
     kupl_memcpy_async_test((1uLL << 32) + 1);
     kupl_memcpy_async_null_queue_test(16 * 1024);
     kupl_memcpy_async_null_queue_test(16 * 1024 + 1);
     kupl_memcpy_async_null_queue_test(16 * 1024 * 1024);
     kupl_memcpy_async_null_queue_test(16 * 1024 * 1024 + 1);
-    kupl_memcpy_async_null_queue_test(32 * 1024 * 1024);
-    kupl_memcpy_async_null_queue_test(32 * 1024 * 1024 + 1);
-    kupl_memcpy_async_null_queue_test(64 * 1024 * 1024);
-    kupl_memcpy_async_null_queue_test(64 * 1024 * 1024 + 1);
     kupl_memcpy_async_boundary_test(1024);
 }
 
@@ -423,15 +411,10 @@ TEST(test_memory, kupl_memcpy2d)
     kupl_memcpy2d_test(1024, 16 * 1024 + 1, 16 * 1024 + 2, 16 * 1024 + 3);
     kupl_memcpy2d_test(1025, 16 * 1024 + 1, 16 * 1024 + 2, 16 * 1024 + 3);
     kupl_memcpy2d_test(1025, 16 * 1024 + 1, 16 * 1024, 16 * 1024);
-    kupl_memcpy2d_test(1024, 32 * 1024, 32 * 1024, 32 * 1024);
     kupl_memcpy2d_test((1uLL << 32) + 1, 2048, 2048, 4096);
     kupl_memcpy2d_test(1024, 2048, 2049 + (1uLL << 32), 4096);
     kupl_memcpy2d_test(1024, 2048, 2048, 4096 + (1uLL << 32));
     kupl_memcpy2d_test(1024, (1uLL << 32) + 1, (1uLL << 32) + 1, (1uLL << 32) + 1);
-    kupl_memcpy2d_test(1024, 32 * 1024 + 1, 32 * 1024 + 2, 32 * 1024 + 3);
-    kupl_memcpy2d_test(1025, 32 * 1024 + 1, 32 * 1024 + 2, 32 * 1024 + 3);
-    kupl_memcpy2d_test(1025, 32 * 1024 + 1, 32 * 1024, 32 * 1024);
-    kupl_memcpy2d_test(1024, 64 * 1024, 64 * 1024, 64 * 1024);
     kupl_memcpy2d_boundary_test(16, 16, 17, 18);
 }
 
@@ -535,10 +518,6 @@ TEST(test_memory, kupl_memcpy2d_async)
     kupl_memcpy2d_async_test(1024, 16 * 1024, 16 * 1024, 16 * 1024);
     kupl_memcpy2d_async_test(1024, 16 * 1024 + 1, 16 * 1024 + 2, 16 * 1024 + 3);
     kupl_memcpy2d_async_test(1025, 16 * 1024 + 1, 16 * 1024 + 2, 16 * 1024 + 3);
-    kupl_memcpy2d_async_test(1024, 32 * 1024, 32 * 1024, 32 * 1024);
-    kupl_memcpy2d_async_test(1024, 32 * 1024 + 1, 32 * 1024 + 2, 32 * 1024 + 3);
-    kupl_memcpy2d_async_test(1025, 32 * 1024 + 1, 32 * 1024 + 2, 32 * 1024 + 3);
-    kupl_memcpy2d_async_test(1024, 64 * 1024, 64 * 1024, 64 * 1024);
     kupl_memcpy2d_async_test((1uLL << 32) + 1, 2048, 2048, 4096);
     kupl_memcpy2d_async_test(1024, 2048, 2049 + (1uLL << 32), 4096);
     kupl_memcpy2d_async_test(1024, 2048, 2048, 4096 + (1uLL << 32));

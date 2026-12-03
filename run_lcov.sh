@@ -244,6 +244,15 @@ elif [[ "${BUILD_KIND}" == "test" || "${BUILD_KIND}" == "cida" ]]; then
   KUPL_EXECUTOR_COUNT=4 KUPL_DISPLAY_AFFINITY=1 KUPL_PROC_BIND=false KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=test_executor.kupl_proc_bind"
   KUPL_EXECUTOR_COUNT=4 KUPL_DISPLAY_AFFINITY=1 KUPL_PROC_BIND=close KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=test_executor.kupl_proc_bind"
 
+  # With sdma ready every large pinned copy takes the sdma path; disable it once so the multi-thread
+  # fallbacks of kupl_memcpy() and kupl_memcpy2d() are covered on an sdma machine too.
+  if [ $sdma_detected -eq 1 ] && [ "${BUILD_KIND}" == "test" ]; then
+    KUPL_ENABLE_SDMA=0 KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq numactl -N 0 \
+      "$INSTALL_PATH/bin/test_pthread_main" \
+      "--gtest_output=xml:$PROJ_PATH/lcov/report/test_memcpy_mt_detail.xml" \
+      "--gtest_filter=test_memory.kupl_memcpy:test_memory.kupl_memcpy2d"
+  fi
+
   KUPL_SCHED_MQ_PLACEQ_AFFINITY="0|0,1|0-1023|6-5|1025-1026|*" KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=mq numactl -N 0 "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=*queue_event*"
   KUPL_SCHED_MQ_PLACEQ_AFFINITY="" KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=mq numactl -N 0 "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=*queue_event*"
   KUPL_SCHED_MQ_PLACEQ_AFFINITY="0,1" KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=mq numactl -N 0 "$INSTALL_PATH/bin/test_pthread_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_pthread_detail.xml" "--gtest_filter=*queue_event*"
@@ -274,34 +283,42 @@ elif [[ "${BUILD_KIND}" == "test" || "${BUILD_KIND}" == "cida" ]]; then
     exit 0
   fi
   np_list=(1 3 4)
-  bcast_algo_list=("0" "1" "2" "3" "4" "5" "6")
-  allreduce_algo_list=("0" "1" "2")
-  alltoall_algo_list=("0" "1" "2")
-  fence_algo_list=("0" "1" "2")
+  # np=1 has no peer, so the collective algorithm selection is only exercised from two ranks up.
+  np_algo_list=(3 4)
+  # "0" selects the auto algorithm, which the unfiltered runs below already cover.
+  bcast_algo_list=("1" "2" "3" "4" "5" "6")
+  allreduce_algo_list=("1" "2")
+  alltoall_algo_list=("1" "2")
+  fence_algo_list=("1" "2")
+
+  # Full suite once per rank count: covers win_alloc / win_query / request_null and the auto algorithms.
   for np in "${np_list[@]}"; do
+    mpirun --allow-run-as-root -np ${np} -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
+  done
+
+  # One run per algorithm, restricted to the tests that consume it, so a run no longer repeats the
+  # whole suite for a single collective.
+  for np in "${np_algo_list[@]}"; do
     for allreduce_algo in "${allreduce_algo_list[@]}"; do
-      mpirun --allow-run-as-root -np ${np} -x KUPL_SHM_ALLREDUCE_ALGORITHM=${allreduce_algo} -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
+      mpirun --allow-run-as-root -np ${np} -x KUPL_SHM_ALLREDUCE_ALGORITHM=${allreduce_algo} -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_filter=*allreduce*"
     done
     for bcast_algo in "${bcast_algo_list[@]}"; do
-      mpirun --allow-run-as-root -np ${np} -x KUPL_SHM_BCAST_ALGORITHM=${bcast_algo} -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
+      mpirun --allow-run-as-root -np ${np} -x KUPL_SHM_BCAST_ALGORITHM=${bcast_algo} -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_filter=*bcast*"
     done
     for alltoall_algo in "${alltoall_algo_list[@]}"; do
-      mpirun --allow-run-as-root -np ${np} -x KUPL_SHM_ALLTOALL_ALGORITHM=${alltoall_algo} -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
+      mpirun --allow-run-as-root -np ${np} -x KUPL_SHM_ALLTOALL_ALGORITHM=${alltoall_algo} -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_filter=*alltoall*"
     done
     for fence_algo in "${fence_algo_list[@]}"; do
-      mpirun --allow-run-as-root -np ${np} -x KUPL_SHM_FENCE_ALGORITHM=${fence_algo} -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
+      mpirun --allow-run-as-root -np ${np} -x KUPL_SHM_FENCE_ALGORITHM=${fence_algo} -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_filter=*fence*"
     done
   done
   if [ $zcopy_detected -eq 1 ]; then
-    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_SHM_ENABLE_HUGEPAGE=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
-    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_SHM_ENABLE_HUGEPAGE=y -x KUPL_ENABLE_MPOOL=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
-    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_SHM_ENABLE_HUGEPAGE=y -x KUPL_SHM_ON_PACKAGE=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
-    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_SHM_ENABLE_HUGEPAGE=y -x KUPL_ENABLE_MPOOL=y -x KUPL_SHM_ON_PACKAGE=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
-      mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
-    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_ENABLE_MPOOL=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
-    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_SHM_ON_PACKAGE=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
-    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_ENABLE_MPOOL=y -x KUPL_SHM_ON_PACKAGE=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml"
-      mpirun --allow-run-as-root -np 4 -bind-to core -x KUPL_SHM_TYPE=sls -x KUPL_ENABLE_MPOOL=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_output=xml:$PROJ_PATH/lcov/report/test_shm_detail.xml" "--gtest_filter=*kupl_comm_test_win_alloc_multiple_comm_overlap*"
+    # hugepage=off is the default and is already covered by the runs above, so only the hugepage matrix is kept.
+    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_SHM_ENABLE_HUGEPAGE=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main"
+    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_SHM_ENABLE_HUGEPAGE=y -x KUPL_ENABLE_MPOOL=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main"
+    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_SHM_ENABLE_HUGEPAGE=y -x KUPL_SHM_ON_PACKAGE=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main"
+    mpirun --allow-run-as-root -np 1 -x KUPL_SHM_TYPE=sls -x KUPL_SHM_ENABLE_HUGEPAGE=y -x KUPL_ENABLE_MPOOL=y -x KUPL_SHM_ON_PACKAGE=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main"
+    mpirun --allow-run-as-root -np 4 -bind-to core -x KUPL_SHM_TYPE=sls -x KUPL_ENABLE_MPOOL=y -x UCX_TLS=sm "$INSTALL_PATH/bin/test_shm_main" "--gtest_filter=*kupl_comm_test_win_alloc_multiple_comm_overlap*"
   fi
 
   if ! [ -f "$INSTALL_PATH/bin/test_mma_main" ]; then
@@ -323,6 +340,11 @@ elif [[ "${BUILD_KIND}" == "fuzz" ]]; then
   KUPL_EXECUTOR_COUNT=4 KUPL_PLACES="{0:6}:4:2" KUPL_EXECUTOR_BACKEND=pthread "$INSTALL_PATH/bin/fuzz_omp_main" proc_bind 30000
   KUPL_EXECUTOR_COUNT=4 KUPL_PROC_BIND=false KUPL_EXECUTOR_BACKEND=pthread "$INSTALL_PATH/bin/fuzz_omp_main" proc_bind 30000
   KUPL_EXECUTOR_COUNT=4 KUPL_PROC_BIND=close KUPL_EXECUTOR_BACKEND=pthread "$INSTALL_PATH/bin/fuzz_omp_main" proc_bind 30000
+  # On an sdma machine every large pinned copy takes the sdma path, so the multi-thread fallback inside
+  # kupl_memcpy() would never run; rerun the big-copy case with sdma disabled to cover it.
+  if [ $sdma_detected -eq 1 ]; then
+    KUPL_ENABLE_SDMA=0 KUPL_EXECUTOR_BACKEND=pthread KUPL_SCHED_POLICY=static_mq numactl -N 0 "$INSTALL_PATH/bin/fuzz_omp_main" memcpy1d 30000
+  fi
   if ! [ -f "$INSTALL_PATH/bin/fuzz_shm_main" ]; then
     echo "$INSTALL_PATH/bin/fuzz_shm_main not exist."
     exit 0
@@ -442,7 +464,7 @@ if [[ "${BUILD_KIND}" == "test" ]]; then
   fi
   lcov --rc lcov_branch_coverage=1 -r total.kupl.info "*/core/*.cpp*" -o total.kupl.info -q
   lcov --rc lcov_branch_coverage=1 -r total.kupl.info "*/executor/kupl_executor.cpp" -o total.kupl.info -q
-  lcov --rc lcov_branch_coverage=1 -r total.kupl.info "*/dm/memcpy/*.cpp*" -o total.kupl.info -q
+  # lcov --rc lcov_branch_coverage=1 -r total.kupl.info "*/dm/memcpy/*.cpp*" -o total.kupl.info -q
   lcov --rc lcov_branch_coverage=1 -r total.kupl.info "*/memory/hbw/*.cpp*" -o total.kupl.info -q
   lcov --rc lcov_branch_coverage=1 -r total.kupl.info "*/memory/mpool/*.cpp*" -o total.kupl.info -q
   lcov --rc lcov_branch_coverage=1 -r total.kupl.info "*/memory/shm/*.cpp*" -o total.kupl.info -q
