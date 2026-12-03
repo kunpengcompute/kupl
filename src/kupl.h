@@ -766,7 +766,8 @@ kupl_export bool kupl_mem_is_present(void *ddr_addr);
  * @brief pin the page table of the buffer
  *
  * @param [in] buffer     the buffer need to pin
- * @param [in] count      the size of the buffer
+ * @param [in] count      the size of the buffer, must not exceed UINT32_MAX because the sdma pin
+ *                        interface takes a 32-bit length
  *
  * @return                KUPL_OK for success
  */
@@ -1121,6 +1122,11 @@ kupl_export int kupl_shm_comm_size(kupl_shm_comm_h comm, int *size);
  *
  * @param [in] request           the request to start
  * @return int                   start result, 0 for success, -1 for error
+ *
+ * @note On failure this function releases @p request (including its shm windows and list node),
+ *       so the caller must not call kupl_shm_request_free() again for the same request.
+ *       On success the caller still owns @p request and must release it with
+ *       kupl_shm_request_free() after kupl_shm_request_wait().
  */
 kupl_export int kupl_shm_request_start(kupl_shm_request_h request);
 

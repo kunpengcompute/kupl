@@ -90,10 +90,20 @@ extern "C" {
 #define MAX_PROFILE_ID 1024 /* max id */
 
 #define profile_now_ns kupl_now_ns
+/**
+ * @brief id of the current thread, used to index the per-thread statistics
+ * @return [0, MAX_THREAD_NUM) for a registered thread, PROFILE_ID_INIT (-1) when the thread cannot get
+ *         an id because MAX_THREAD_NUM is exceeded; its statistics are then dropped instead of sharing
+ *         the last slot, which is not thread safe.
+ */
 int profile_get_threadid(void);
 
 void profile_module_init(void);
 void profile_module_fini(void);
+/**
+ * @note name must have static storage duration (pass a string literal). It is stored by reference
+ *       and never copied or released.
+ */
 int profile_register_id(const char *name);
 int profile_register_id_once(int *id, const char *name);
 void profile_start(int id);

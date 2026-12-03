@@ -159,9 +159,9 @@ void *kupl_mpool_malloc_hugepages_inner(size_t size, size_t *align_size, int use
 void kupl_mpool_free_hugepages_inner(void *ptr, size_t align_size, int use_hbw);
 
 /**
- * @brief Check whether sdma mpool func is inited
+ * @brief Check whether the sdma pin bookkeeping of the memory pool is ready
  *
- * @return sdma_mpool_func_init
+ * @return true when the pin map has been created, i.e. sdma is ready and the pool is inited
  */
 bool kupl_get_sdma_mpool_func_init(void);
 

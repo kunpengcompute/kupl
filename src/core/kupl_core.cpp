@@ -162,6 +162,16 @@ int kupl::Init::DoInit()
         goto err_places_init;
     }
 
+    /*
+     * The executor count is a layout parameter: it only depends on places and the config, but the
+     * modules that size their per-executor tables (sched/queue/pf) need it before the executor
+     * module itself is initialized. Resolve it here, right after places.
+     */
+    if (kupl_unlikely(kupl_executor_config_init() != KUPL_OK)) {
+        kupl_error("Resolve executor count failed");
+        goto err_tools_init;
+    }
+
     if (kupl_unlikely(!g_tools_inited && kupl_tools_init() != KUPL_OK)) {
         kupl_error("Initialize tools module failed");
         goto err_tools_init;

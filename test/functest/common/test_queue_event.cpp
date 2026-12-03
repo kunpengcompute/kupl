@@ -174,6 +174,30 @@ TEST_F(test_queue_event, kupl_queue_submit)
     ASSERT_TRUE(ret == KUPL_ERROR);
 }
 
+TEST_F(test_queue_event, kupl_queue_submit_empty_egroup)
+{
+    /*
+     * An empty egroup has no master executor. Submitting with it must not hand the KUPL_EXECUTOR_ID_MAX
+     * sentinel to the scheduler as tb->executor_id, which is used as a queue index (it used to go out
+     * of bounds before kupl_egroup_master_eid() started rejecting empty egroups).
+     */
+    auto empty_egroup = kupl_egroup_create(nullptr, 0);
+    ASSERT_TRUE(empty_egroup != nullptr);
+
+    kupl_queue_item_desc_t desc = {
+        .field_mask = KUPL_QUEUE_ITEM_DESC_FIELD_EGROUP,
+        .func = task_void,
+        .args = nullptr,
+        .egroup = empty_egroup,
+    };
+    int ret = kupl_queue_submit(q1_, &desc);
+    ASSERT_TRUE(ret == KUPL_OK);
+    ret = kupl_queue_wait(q1_);
+    ASSERT_TRUE(ret == KUPL_OK);
+
+    kupl_egroup_destroy(empty_egroup);
+}
+
 TEST_F(test_queue_event, kupl_event_create_destroy)
 {
     auto event = kupl_event_create();

@@ -29,13 +29,6 @@ typedef struct kupl_compute_place {
     int numa_id;
 } kupl_compute_place_t;
 
-/**
- * @brief numa node
- */
-typedef struct kupl_numa_node {
-    int numa_id;
-} kupl_numa_node_t;
-
 typedef struct kupl_host_info {
     int init;
     int socket_cnt;
@@ -45,10 +38,6 @@ typedef struct kupl_host_info {
     int pu_conf;
     int avail_pu_cnt;
     cpu_set_t avail_set;
-
-    uint64_t *numa_distance;
-    kupl_numa_node_t *numas;
-    kupl_compute_place_t *cpus;
 } kupl_host_info_t;
 
 typedef enum kupl_arch_type {
@@ -73,8 +62,6 @@ void kupl_host_info_fini(void);
  * @brief get the hardware topology information, @note must call @ref kupl_host_info_init() firstly
  */
 const kupl_host_info_t *kupl_get_host_info(void);
-
-#define kupl_get_numa_distance(_info, _i, _j) (_info)->numa_distance[(_i) * (_info)->numa_cnt + (_j)]
 
 kupl_compute_place_t kupl_get_compute_place(int gcid);
 

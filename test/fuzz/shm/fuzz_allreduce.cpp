@@ -165,9 +165,17 @@ void allreduce_example(int test_count)
                 kupl_shm_reduce_op op = op_list[op_idx];
                 int ret = kupl_shm_allreduce_init(sendbuf, recvbuf, count, datatype, op, kupl_comm, &request);
                 if (ret == KUPL_OK) {
-                    kupl_shm_request_start(request);
-                    kupl_shm_request_wait(request);
-                    kupl_shm_request_free(request);
+                    /*
+                     * kupl_shm_request_start() takes ownership of the request and frees it when it fails, so the
+                     * request must not be freed again on that path.
+                     */
+                    ret = kupl_shm_request_start(request);
+                    if (ret != KUPL_OK) {
+                        fprintf(stderr, "kupl_shm_request_start failed\n");
+                    } else {
+                        kupl_shm_request_wait(request);
+                        kupl_shm_request_free(request);
+                    }
                 }
             }
 

@@ -450,7 +450,7 @@ static int kupl_sched_mq_add_tb(void *_sched, kupl_taskbase_t *tb)
     int err = KUPL_OK;
     // executor id of current executor thread
     int own_eid = kupl_get_executor_num();
-    if (kupl_unlikely(own_eid == KUPL_EXECUTOR_DEFAULT)) {
+    if (kupl_unlikely(own_eid < 0 || own_eid >= sched->num_executors)) {
         return kupl_log_error_return(ERROR, "invoke KUPL functions on threads not managed by KUPL");
     }
     // executor id of expect executor thread
@@ -472,6 +472,9 @@ static int kupl_sched_mq_add_tb(void *_sched, kupl_taskbase_t *tb)
     } else {
         kupl_warn("invalid tb executor_id: %d", tb->executor_id);
         eid = own_eid;
+    }
+    if (kupl_unlikely(eid < 0 || eid >= sched->num_executors)) {
+        return kupl_log_error_return(ERROR, "invalid executor id %d", eid);
     }
 
     // priority_queue
@@ -522,7 +525,7 @@ static kupl_taskbase_t *kupl_sched_mq_get_tb(void *_sched, kupl_compute_place_t 
     kupl_sched_mq_t *sched = (kupl_sched_mq_t *)_sched;
     (void)cp;
     int executor_id = kupl_get_executor_num();
-    if (kupl_unlikely(executor_id == KUPL_EXECUTOR_DEFAULT)) {
+    if (kupl_unlikely(executor_id < 0 || executor_id >= sched->num_executors)) {
         kupl_assertv(false, "invoke KUPL functions on threads not managed by KUPL");
         return nullptr;
     }

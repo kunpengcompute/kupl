@@ -13,7 +13,6 @@ option(KUPL_USE_TCMALLOC       "Kupl use tcmalloc"          OFF)
 option(KUPL_USE_JEMALLOC       "Kupl use jemalloc"          OFF)
 option(KUPL_USE_KQMALLOC       "Kupl use kqmalloc"          OFF)
 option(KUPL_USE_XPMEM          "Kupl use xpmem"             OFF)
-option(KUPL_USE_HWLOC          "Kupl use hwloc"             OFF)
 option(ENABLE_KUPL_PROFILE     "Enable kupl profile"        OFF)
 option(ENABLE_KUPL_TRACE       "Enable kupl trace"          OFF)
 option(ENABLE_KUPL_DEBUG       "Enable debug mode"          OFF)
@@ -119,14 +118,6 @@ elseif(KUPL_BUILD_WITH_KQMALLOC)
     target_link_libraries(${LIBKUPL_NAME} ${KUPL_KQMALLOC_LIB})
     add_definitions(-DKUPL_USE_KQMALLOC)
     message("-- use kqmalloc")
-endif()
-
-# Add libhwloc
-if(KUPL_BUILD_WITH_HWLOC)
-    libkupl_check_hwloc(${KUPL_BUILD_WITH_HWLOC} KUPL_HWLOC_LIB)
-    target_link_libraries(${LIBKUPL_NAME} ${KUPL_HWLOC_LIB})
-    add_definitions(-DKUPL_USE_HWLOC)
-    message("-- use hwloc")
 endif()
 
 # Add xpmem

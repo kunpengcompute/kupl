@@ -11,6 +11,7 @@
  */
 
 #include "kupl_memcpy.h"
+#include <exception>
 #include <memory.h>
 #include <omp.h>
 #include <cstdio>
@@ -26,53 +27,8 @@
 #include "utils/arch/kupl_cache.h"
 #include "mt/kupl_parallel_for.h"
 #include "memory/mpool/kupl_mpool.h"
-#include "utils/sys/kupl_dl_module.h"
-#include "utils/sys/kupl_hardware.h"
+#include "utils/thirdpart/sdma/sdma_module.h"
 #include "mt/kupl_queue.h"
-
-static thread_local int core_index = SDMA_CHN_INDEX_INIT;
-static bool sdma_memcpy_func_init = false;
-static init_chn_sdma kupl_sdma_init_chn = nullptr;
-static get_process_id_sdma kupl_sdma_get_process_id = nullptr;
-static deinit_chn_sdma kupl_sdma_deinit_chn = nullptr;
-static icopy_data_sdma kupl_sdma_icopy_data = nullptr;
-static iwait_chn_sdma kupl_sdma_iwait_chn = nullptr;
-static iquery_chn_sdma kupl_sdma_iquery_chn = nullptr;
-
-bool kupl_sdma_memcpy_func_init()
-{
-    if (!g_sdma_func_init) {
-        return false;
-    }
-    sdma_func_list_t func_l = get_sdma_dl_func_l();
-    kupl_sdma_init_chn = func_l.kupl_sdma_init_chn;
-    kupl_sdma_get_process_id = func_l.kupl_sdma_get_process_id;
-    kupl_sdma_deinit_chn = func_l.kupl_sdma_deinit_chn;
-    kupl_sdma_icopy_data = func_l.kupl_sdma_icopy_data;
-    kupl_sdma_iwait_chn = func_l.kupl_sdma_iwait_chn;
-    kupl_sdma_iquery_chn = func_l.kupl_sdma_iquery_chn;
-    if (kupl_sdma_init_chn && kupl_sdma_get_process_id && kupl_sdma_deinit_chn && kupl_sdma_icopy_data &&
-        kupl_sdma_iwait_chn && kupl_sdma_iquery_chn) {
-        return true;
-    } else {
-        return false;
-    }
-}
-
-void kupl_sdma_memcpy_func_fini()
-{
-    kupl_sdma_init_chn = nullptr;
-    kupl_sdma_get_process_id = nullptr;
-    kupl_sdma_deinit_chn = nullptr;
-    kupl_sdma_icopy_data = nullptr;
-    kupl_sdma_iwait_chn = nullptr;
-    kupl_sdma_iquery_chn = nullptr;
-}
-
-bool kupl_get_sdma_memcpy_func_init()
-{
-    return sdma_memcpy_func_init;
-}
 
 int kupl_graph_wait_req(void *chn, sdma_request_t *req, kupl_graph_h graph)
 {
@@ -90,7 +46,7 @@ int kupl_graph_wait_req(void *chn, sdma_request_t *req, kupl_graph_h graph)
 int kupl_sdma_wait_event(kupl_event_h event)
 {
     if (kupl_unlikely(event == nullptr || (event->m_args == nullptr && event->req == nullptr) ||
-                      !sdma_memcpy_func_init)) {
+                      !kupl_sdma_is_ready())) {
         return kupl_log_error_return(ERROR, "kupl sdma wait event failed.");
     }
     if (kupl_unlikely(KUPL_ATOMIC_LD(&event->status) == KUPL_EVENT_STATUS_COMPLETE)) {
@@ -110,9 +66,8 @@ int kupl_sdma_wait_event(kupl_event_h event)
         }
         event->lock->unlock(event->lock);
     } else {
-        int chn_index = ((kupl_sdma_async_t *)(event->m_args))->chn_index;
         sdma_request_t request = ((kupl_sdma_async_t *)(event->m_args))->request;
-        ret = kupl_graph_wait_req(g_sdma_chns[chn_index], &request, graph);
+        ret = kupl_graph_wait_req(((kupl_sdma_async_t *)(event->m_args))->chn, &request, graph);
     }
 
     return ret;
@@ -150,7 +105,7 @@ int kupl_sdma_wait_req(kupl_queue_h queue, sdma_request_t *request)
 int kupl_sdma_query_event(kupl_event_h event)
 {
     if (kupl_unlikely(event == nullptr || (event->m_args == nullptr && event->req == nullptr) ||
-                      !sdma_memcpy_func_init)) {
+                      !kupl_sdma_is_ready())) {
         kupl_error("kupl sdma query event failed.");
         return KUPL_EVENT_STATUS_COMPLETE;
     }
@@ -169,14 +124,13 @@ int kupl_sdma_query_event(kupl_event_h event)
         }
         event->lock->unlock(event->lock);
     } else {
-        int chn_index = ((kupl_sdma_async_t *)(event->m_args))->chn_index;
         sdma_request_t request = ((kupl_sdma_async_t *)(event->m_args))->request;
-        ret = kupl_sdma_query_req(g_sdma_chns[chn_index], &request);
+        ret = kupl_sdma_query_req(((kupl_sdma_async_t *)(event->m_args))->chn, &request);
     }
     return ret;
 }
 
-int kupl_set_sdma_event(kupl_event_t *event, int chn_index)
+int kupl_set_sdma_event(kupl_event_t *event, kupl_sdma_chn_h chn)
 {
     if (KUPL_ATOMIC_LD(&event->status) == KUPL_EVENT_STATUS_SUBMITTED) {
         return kupl_log_error_return(ERROR, "event is submitted, can't be submitted twice");
@@ -195,7 +149,7 @@ int kupl_set_sdma_event(kupl_event_t *event, int chn_index)
     } else {
         args = (kupl_sdma_async_t *)event->m_args;
     }
-    args->chn_index = chn_index;
+    args->chn = chn;
     event->m_args = args;
     event->q = nullptr;
 
@@ -259,71 +213,20 @@ static inline void kupl_sdma_create_task(sdma_sqe_task_t &s_task, uint64_t src_a
     s_task.qos = qos & 0xF;
 }
 
-static inline int kupl_get_core_index()
-{
-    if (core_index == SDMA_CHN_INDEX_INIT) {
-        core_index = kupl_get_self_affinity();
-    }
-    return core_index;
-}
-
 static int g_kupl_memcpy_mt_threshold = 0;
+static int g_kupl_memcpy_sdma_threshold = 0;
 
 int kupl_memcpy_init()
 {
-    // read memcpy env before main
+    /* this module holds no resource, it only caches the thresholds; sdma readiness is queried on demand */
     g_kupl_memcpy_mt_threshold = kupl_config_get_value(KUPL_MEMCPY_MT_THRESHOLD);
-
-    if (kupl_arch_detect() != KUPL_CPU_HISILICOM_920F) {
-        return KUPL_OK;
-    }
-    sdma_memcpy_func_init = kupl_sdma_memcpy_func_init();
-    if (!sdma_memcpy_func_init) {
-        kupl_sdma_memcpy_func_fini();
-        kupl_warn("failed to init sdma memcpy func");
-    }
+    g_kupl_memcpy_sdma_threshold = kupl_config_get_value(KUPL_MEMCPY_SDMA_THRESHOLD);
     return KUPL_OK;
-}
-
-void *kupl_get_sdma_chn()
-{
-    if (sdma_memcpy_func_init) {
-        int core_id = kupl_get_core_index();
-        int fd_index = core_id / cores_per_sdma % KUPL_MAX_SDMA_DEVICE_SIZE;
-        int id = g_sdma_chn_num[fd_index].fetch_add(1);
-        if (kupl_unlikely(id < 0)) {
-            kupl_error("create sdma channl failed");
-            return nullptr;
-        }
-        int chn_index = fd_index * cores_per_sdma + id % cores_per_sdma;
-        if (kupl_unlikely(g_sdma_chns[chn_index] == nullptr)) {
-            g_sdma_chns[chn_index] = kupl_sdma_init_chn(g_sdma_fd[fd_index], chn_index % cores_per_sdma);
-            if (g_sdma_chns[chn_index] == nullptr) {
-                kupl_error("create sdma channl failed");
-                return nullptr;
-            }
-        }
-        return g_sdma_chns[chn_index];
-    }
-    return nullptr;
-}
-
-void *kupl_get_sdma_chn_by_cid(int cid)
-{
-    if (kupl_unlikely(g_sdma_chns[cid] == nullptr)) {
-        g_sdma_chns[cid] =
-            kupl_sdma_init_chn(g_sdma_fd[cid / cores_per_sdma % KUPL_MAX_SDMA_DEVICE_SIZE], cid % cores_per_sdma);
-        if (g_sdma_chns[cid] == nullptr) {
-            kupl_error("creat sdma channl failed");
-            return nullptr;
-        }
-    }
-    return g_sdma_chns[cid];
 }
 
 void kupl_memcpy_fini()
 {
-    kupl_sdma_memcpy_func_fini();
+    /* nothing to release: the sdma function pointers and devices are owned by the sdma module */
 }
 
 typedef struct kupl_memcpy_task_package {
@@ -390,25 +293,31 @@ int kupl_memcpy(void *dst, const void *src, size_t count)
     if (kupl_unlikely(kupl_memcpy_check(dst, src, count) == KUPL_ERROR)) {
         return KUPL_ERROR;
     }
-    if (sdma_memcpy_func_init) {
-        if (count < (size_t)kupl_config_get_value(KUPL_MEMCPY_SDMA_THRESHOLD) ||
-            !kupl_get_sdma_chn_by_cid(kupl_get_core_index()) || !kupl_memory_is_pinned(dst, count) ||
+    if (kupl_sdma_is_ready()) {
+        if (count < (size_t)g_kupl_memcpy_sdma_threshold || !kupl_memory_is_pinned(dst, count) ||
             !kupl_memory_is_pinned(const_cast<void *>(src), count)) {
             memcpy(dst, src, count);
-        } else {
-            kupl_sdma_req_t req;
-            int cid = kupl_get_core_index();
-            int device_id = cid / cores_per_sdma % KUPL_MAX_SDMA_DEVICE_SIZE;
-            kupl_sdma_create_task(req.task, (uint64_t)src, 0, (uint64_t)dst, 0, 0, g_sdma_process_id[device_id],
-                                  g_sdma_process_id[device_id], (uint32_t)count, 0);
-            int ret = kupl_sdma_icopy_data(g_sdma_chns[cid], &req.task, 1, &req.request);
-            if (ret != 0) {
-                return kupl_log_error_return(ERROR, "sdma_icopy_data failed, ret = %d", ret);
-            }
-            ret = kupl_sdma_iwait_chn(g_sdma_chns[cid], &req.request);
-            if (ret != 0) {
-                return kupl_log_error_return(ERROR, "sdma_wait_data failed, ret = %d", ret);
-            }
+            return KUPL_OK;
+        }
+        /*
+         * Acquire the channel only after the cheap threshold and pinned checks: kupl_memcpy() replaces libc memcpy,
+         * so a small copy must not pay for the affinity lookup or for a lazily created sdma channel.
+         */
+        kupl_sdma_core_chn_t core_chn = kupl_sdma_get_core_chn();
+        if (kupl_unlikely(core_chn.chn == nullptr)) {
+            memcpy(dst, src, count);
+            return KUPL_OK;
+        }
+        kupl_sdma_req_t req;
+        kupl_sdma_create_task(req.task, (uint64_t)src, 0, (uint64_t)dst, 0, 0, core_chn.pid, core_chn.pid,
+                              (uint32_t)count, 0);
+        int ret = kupl_sdma_icopy_data(core_chn.chn, &req.task, 1, &req.request);
+        if (ret != 0) {
+            return kupl_log_error_return(ERROR, "sdma_icopy_data failed, ret = %d", ret);
+        }
+        ret = kupl_sdma_iwait_chn(core_chn.chn, &req.request);
+        if (ret != 0) {
+            return kupl_log_error_return(ERROR, "sdma_wait_data failed, ret = %d", ret);
         }
     } else if (count < (size_t)g_kupl_memcpy_mt_threshold) {
         memcpy(dst, src, count);
@@ -467,6 +376,39 @@ int kupl_submit_memcpy_async_task(kupl_sdma_req_t *req, kupl_queue_h queue, kupl
     return KUPL_OK;
 }
 
+/*
+ * kupl_memcpy_async_with_queue() pushes into queue->req_set and event->q_set while holding queue->lock. Both sets
+ * are pre-reserved with KUPL_RESERVE_SIZE at creation, but a long-lived queue or an event attached to many queues
+ * can exceed that, and std::vector::push_back() then reallocates. A std::bad_alloc escaping from there would skip
+ * the queue->lock unlock (deadlock) and would happen after the sdma request has been issued, when the state can no
+ * longer be rolled back.
+ *
+ * Growing the two sets here, before the request is issued, turns that exception into KUPL_ERROR. Once the growth
+ * has succeeded every push_back() finds spare capacity and therefore cannot throw: no reallocation happens and
+ * the element type is a plain pointer whose copy is noexcept.
+ *
+ * The caller must hold queue->lock: the sets are written under it, and the growth has to stay ordered with the
+ * push_back() calls it protects.
+ */
+static int kupl_memcpy_reserve_sets(kupl_queue_h queue, kupl_event_h event)
+{
+    try {
+        if (kupl_unlikely(queue->req_set->size() == queue->req_set->capacity())) {
+            queue->req_set->reserve(queue->req_set->capacity() + KUPL_RESERVE_SIZE);
+        }
+        if (kupl_unlikely(event->q_set->size() == event->q_set->capacity())) {
+            event->q_set->reserve(event->q_set->capacity() + KUPL_RESERVE_SIZE);
+        }
+    } catch (const std::exception &e) {
+        kupl_error("grow attach sets failed, queue %p event %p: %s", queue, event, e.what());
+        return KUPL_ERROR;
+    } catch (...) {
+        kupl_error("grow attach sets failed, queue %p event %p: unknown exception", queue, event);
+        return KUPL_ERROR;
+    }
+    return KUPL_OK;
+}
+
 int kupl_memcpy_async_with_queue(uint64_t src_addr, uint32_t src_sl, uint64_t dst_addr, uint32_t dst_sl,
                                  uint32_t stride_num, uint32_t src_pasid, uint32_t dst_pasid, uint32_t length,
                                  uint8_t priority, kupl_queue_h queue, kupl_event_h event)
@@ -475,6 +417,11 @@ int kupl_memcpy_async_with_queue(uint64_t src_addr, uint32_t src_sl, uint64_t ds
     if (queue->event_count == 0) {
         int ret = kupl_set_sdma_event_req(event);
         if (kupl_unlikely(ret == KUPL_ERROR)) {
+            goto error;
+        }
+        /* Grow the sets before the request is issued, so that a failure here can still be rolled back. */
+        if (kupl_unlikely(kupl_memcpy_reserve_sets(queue, event) != KUPL_OK)) {
+            kupl_event_set_status(event, KUPL_EVENT_STATUS_COMPLETE);
             goto error;
         }
         kupl_sdma_req_t req;
@@ -521,32 +468,36 @@ int kupl_memcpy_async(void *dst, const void *src, size_t count, kupl_queue_h que
     if (kupl_unlikely(kupl_memcpy_check(dst, src, count) == KUPL_ERROR || event == nullptr)) {
         return KUPL_ERROR;
     }
-    if (count != 0 && sdma_memcpy_func_init) {
-        int cid = kupl_get_core_index();
-        int device_id = cid / cores_per_sdma % KUPL_MAX_SDMA_DEVICE_SIZE;
+    /*
+     * An sdma copy takes its pasid from the core channel, and kupl_sdma_get_core_chn() leaves pid at 0 when the
+     * channel can not be created, so an unusable channel must not reach the sdma path. A queued copy owns a valid
+     * channel of its own, hence the CPU fallback below still serves it.
+     */
+    kupl_sdma_core_chn_t core_chn = {nullptr, 0};
+    if (count != 0) {
+        core_chn = kupl_sdma_get_core_chn();
+    }
+    if (core_chn.chn != nullptr) {
         if (queue == nullptr) {
-            int ret = kupl_set_sdma_event(event, cid);
-            if (kupl_unlikely(!kupl_get_sdma_chn_by_cid(kupl_get_core_index()) || ret == KUPL_ERROR)) {
+            int ret = kupl_set_sdma_event(event, core_chn.chn);
+            if (kupl_unlikely(ret == KUPL_ERROR)) {
                 return KUPL_ERROR;
             }
             kupl_sdma_req_t req;
-            kupl_sdma_create_task(req.task, (uint64_t)src, 0, (uint64_t)dst, 0, 0, g_sdma_process_id[device_id],
-                                  g_sdma_process_id[device_id], (uint32_t)count, 0);
-            ret =
-                kupl_sdma_icopy_data(g_sdma_chns[cid], &req.task, 1, &((kupl_sdma_async_t *)(event->m_args))->request);
+            kupl_sdma_create_task(req.task, (uint64_t)src, 0, (uint64_t)dst, 0, 0, core_chn.pid, core_chn.pid,
+                                  (uint32_t)count, 0);
+            ret = kupl_sdma_icopy_data(core_chn.chn, &req.task, 1, &((kupl_sdma_async_t *)(event->m_args))->request);
             if (kupl_unlikely(ret != 0)) {
                 kupl_event_set_status(event, KUPL_EVENT_STATUS_COMPLETE);
                 return kupl_log_error_return(ERROR, "sdma_icopy_data failed, ret = %d", ret);
             }
             return KUPL_OK;
-        } else {
-            uint8_t priority = queue->priority < 0 ? 0 : (uint8_t)queue->priority * 4;
-            int ret = kupl_memcpy_async_with_queue((uint64_t)src, 0, (uint64_t)dst, 0, 0, g_sdma_process_id[device_id],
-                                                   g_sdma_process_id[device_id], (uint32_t)count, priority, queue,
-                                                   event);
-            if (kupl_unlikely(ret == KUPL_ERROR)) {
-                return KUPL_ERROR;
-            }
+        }
+        uint8_t priority = queue->priority < 0 ? 0 : (uint8_t)queue->priority * 4;
+        int ret = kupl_memcpy_async_with_queue((uint64_t)src, 0, (uint64_t)dst, 0, 0, core_chn.pid, core_chn.pid,
+                                               (uint32_t)count, priority, queue, event);
+        if (kupl_unlikely(ret == KUPL_ERROR)) {
+            return KUPL_ERROR;
         }
     } else {
         if (kupl_submit_memcpy_task(dst, src, count, queue) == KUPL_ERROR) {
@@ -667,27 +618,30 @@ int kupl_memcpy2d(void *dst, size_t dpitch, const void *src, size_t spitch, size
     if (kupl_unlikely(kupl_memcpy2d_check(dst, dpitch, src, spitch, width, height) == KUPL_ERROR)) {
         return KUPL_ERROR;
     }
-    if (sdma_memcpy_func_init) {
-        if (width * height < (size_t)kupl_config_get_value(KUPL_MEMCPY_SDMA_THRESHOLD) ||
-            !kupl_get_sdma_chn_by_cid(kupl_get_core_index()) ||
+    if (kupl_sdma_is_ready()) {
+        if (width * height < (size_t)g_kupl_memcpy_sdma_threshold ||
             !kupl_memory_is_pinned(dst, (height - 1) * dpitch + width) ||
             !kupl_memory_is_pinned(const_cast<void *>(src), (height - 1) * spitch + width)) {
             kupl_glibc_memcpy2d(dst, dpitch, src, spitch, width, height);
-        } else {
-            kupl_sdma_req_t req;
-            int cid = kupl_get_core_index();
-            int device_id = cid / cores_per_sdma % KUPL_MAX_SDMA_DEVICE_SIZE;
-            kupl_sdma_create_task(req.task, (uint64_t)src, (uint32_t)(spitch - width), (uint64_t)dst,
-                                  (uint32_t)(dpitch - width), (uint32_t)height, g_sdma_process_id[device_id],
-                                  g_sdma_process_id[device_id], (uint32_t)width, 0);
-            int ret = kupl_sdma_icopy_data(g_sdma_chns[cid], &req.task, 1, &req.request);
-            if (ret != 0) {
-                return kupl_log_error_return(ERROR, "sdma_icopy_data failed, ret = %d", ret);
-            }
-            ret = kupl_sdma_iwait_chn(g_sdma_chns[cid], &req.request);
-            if (ret != 0) {
-                return kupl_log_error_return(ERROR, "sdma_wait_data failed, ret = %d", ret);
-            }
+            return KUPL_OK;
+        }
+        /* Same as kupl_memcpy(): a copy that is too small or unpinned must not create an sdma channel. */
+        kupl_sdma_core_chn_t core_chn = kupl_sdma_get_core_chn();
+        if (kupl_unlikely(core_chn.chn == nullptr)) {
+            kupl_glibc_memcpy2d(dst, dpitch, src, spitch, width, height);
+            return KUPL_OK;
+        }
+        kupl_sdma_req_t req;
+        kupl_sdma_create_task(req.task, (uint64_t)src, (uint32_t)(spitch - width), (uint64_t)dst,
+                              (uint32_t)(dpitch - width), (uint32_t)height, core_chn.pid, core_chn.pid, (uint32_t)width,
+                              0);
+        int ret = kupl_sdma_icopy_data(core_chn.chn, &req.task, 1, &req.request);
+        if (ret != 0) {
+            return kupl_log_error_return(ERROR, "sdma_icopy_data failed, ret = %d", ret);
+        }
+        ret = kupl_sdma_iwait_chn(core_chn.chn, &req.request);
+        if (ret != 0) {
+            return kupl_log_error_return(ERROR, "sdma_wait_data failed, ret = %d", ret);
         }
     } else if (width * height < (size_t)g_kupl_memcpy_mt_threshold) {
         kupl_glibc_memcpy2d(dst, dpitch, src, spitch, width, height);
@@ -734,33 +688,34 @@ int kupl_memcpy2d_async(void *dst, size_t dpitch, const void *src, size_t spitch
     if (kupl_unlikely(kupl_memcpy2d_check(dst, dpitch, src, spitch, width, height) == KUPL_ERROR || event == nullptr)) {
         return KUPL_ERROR;
     }
-    if (width * height != 0 && sdma_memcpy_func_init) {
-        int cid = kupl_get_core_index();
-        int device_id = cid / cores_per_sdma % KUPL_MAX_SDMA_DEVICE_SIZE;
+    /* Same as kupl_memcpy_async(): an unusable core channel means the pasid is unset, never build an SQE with it. */
+    kupl_sdma_core_chn_t core_chn = {nullptr, 0};
+    if (width * height != 0) {
+        core_chn = kupl_sdma_get_core_chn();
+    }
+    if (core_chn.chn != nullptr) {
         if (queue == nullptr) {
-            int ret = kupl_set_sdma_event(event, cid);
-            if (kupl_unlikely(!kupl_get_sdma_chn_by_cid(kupl_get_core_index()) || ret == KUPL_ERROR)) {
+            int ret = kupl_set_sdma_event(event, core_chn.chn);
+            if (kupl_unlikely(ret == KUPL_ERROR)) {
                 return KUPL_ERROR;
             }
             kupl_sdma_req_t req;
             kupl_sdma_create_task(req.task, (uint64_t)src, (uint32_t)(spitch - width), (uint64_t)dst,
-                                  (uint32_t)(dpitch - width), (uint32_t)height, g_sdma_process_id[device_id],
-                                  g_sdma_process_id[device_id], (uint32_t)width, 0);
-            ret =
-                kupl_sdma_icopy_data(g_sdma_chns[cid], &req.task, 1, &((kupl_sdma_async_t *)(event->m_args))->request);
+                                  (uint32_t)(dpitch - width), (uint32_t)height, core_chn.pid, core_chn.pid,
+                                  (uint32_t)width, 0);
+            ret = kupl_sdma_icopy_data(core_chn.chn, &req.task, 1, &((kupl_sdma_async_t *)(event->m_args))->request);
             if (kupl_unlikely(ret != 0)) {
                 kupl_event_set_status(event, KUPL_EVENT_STATUS_COMPLETE);
                 return kupl_log_error_return(ERROR, "sdma_icopy_data failed, ret = %d", ret);
             }
             return KUPL_OK;
-        } else {
-            uint8_t priority = queue->priority < 0 ? 0 : (uint8_t)queue->priority * 4;
-            int ret = kupl_memcpy_async_with_queue(
-                (uint64_t)src, (uint32_t)(spitch - width), (uint64_t)dst, (uint32_t)(dpitch - width), (uint32_t)height,
-                g_sdma_process_id[device_id], g_sdma_process_id[device_id], (uint32_t)width, priority, queue, event);
-            if (kupl_unlikely(ret == KUPL_ERROR)) {
-                return KUPL_ERROR;
-            }
+        }
+        uint8_t priority = queue->priority < 0 ? 0 : (uint8_t)queue->priority * 4;
+        int ret = kupl_memcpy_async_with_queue((uint64_t)src, (uint32_t)(spitch - width), (uint64_t)dst,
+                                               (uint32_t)(dpitch - width), (uint32_t)height, core_chn.pid, core_chn.pid,
+                                               (uint32_t)width, priority, queue, event);
+        if (kupl_unlikely(ret == KUPL_ERROR)) {
+            return KUPL_ERROR;
         }
     } else {
         if (kupl_submit_memcpy2d_task(dst, dpitch, src, spitch, width, height, queue) == KUPL_ERROR) {

@@ -30,6 +30,11 @@ extern "C" {
 
 #define kupl_unlikely(_x) __builtin_expect(!!(_x), 0)
 
+/* overflow-checked arithmetic: returns true and stores the truncated result on overflow */
+#define kupl_add_overflow(_a, _b, _res) __builtin_add_overflow((_a), (_b), (_res))
+
+#define kupl_mul_overflow(_a, _b, _res) __builtin_mul_overflow((_a), (_b), (_res))
+
 #define kupl_always_inline inline __attribute__((always_inline))
 
 #define kupl_offsetof(_type, _member) ((uint64_t) & (((_type *)0)->_member))

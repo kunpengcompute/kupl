@@ -17,12 +17,19 @@ set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
 include_directories(${CMAKE_INSTALL_PREFIX}/include)
 link_directories(${CMAKE_INSTALL_PREFIX}/lib)
 
-set(LIBRARY_PATH_ENV "$ENV{LIBRARY_PATH}")
-string(REPLACE ":" ";" LIBRARY_PATH_LIST "${LIBRARY_PATH_ENV}")
+# Search both LIBRARY_PATH and LD_LIBRARY_PATH for GTestConfig.cmake.
+set(KUPL_GTEST_HINTS "")
+foreach(_env_var LIBRARY_PATH LD_LIBRARY_PATH)
+    if(DEFINED ENV{${_env_var}})
+        string(REPLACE ":" ";" _env_paths "$ENV{${_env_var}}")
+        list(APPEND KUPL_GTEST_HINTS ${_env_paths})
+    endif()
+endforeach()
+list(REMOVE_DUPLICATES KUPL_GTEST_HINTS)
 
 find_path(GTest_DIR
     NAMES GTestConfig.cmake
-    HINTS ENV LIBRARY_PATH
+    HINTS ${KUPL_GTEST_HINTS}
     PATH_SUFFIXES cmake/GTest lib/cmake/GTest lib64/cmake/GTest
 )
 find_package(GTest CONFIG)

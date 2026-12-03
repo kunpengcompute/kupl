@@ -17,11 +17,12 @@
 
 #define KUPL_PLACES_FILE_LENGTH 256
 #define KUPL_PLACES_BUFFER_LENGTH 16
-int kupl_enable_display_affinity = 0;
-cpu_set_t full_mask;
-cpu_set_t *g_places = nullptr;
-int g_num_places = 0;
-kupl_places_proc_bind_t g_proc_bind = KUPL_PLACES_PROC_BIND_TRUE;
+static cpu_set_t full_mask;
+static cpu_set_t *g_places = nullptr;
+static int g_num_places = 0;
+static kupl_places_proc_bind_t g_proc_bind = KUPL_PLACES_PROC_BIND_TRUE;
+
+static void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind);
 
 static void kupl_set_cores_places(int place_num)
 {
@@ -500,10 +501,35 @@ err:
     kupl_set_cores_places(CPU_SETSIZE);
 }
 
+int kupl_get_num_places(void)
+{
+    return g_num_places;
+}
+
+int kupl_get_place_cpuset(int place_id, cpu_set_t *cpuset)
+{
+    /* A null output buffer or a places module which is not initialized leaves nothing to report. */
+    if (kupl_unlikely(cpuset == nullptr || g_places == nullptr)) {
+        return KUPL_ERROR;
+    }
+    if (place_id == KUPL_PLACES_DEFAULT) {
+        *cpuset = full_mask;
+        return KUPL_OK;
+    }
+    if (kupl_unlikely(place_id < 0 || place_id >= g_num_places)) {
+        return KUPL_ERROR;
+    }
+    *cpuset = g_places[place_id];
+    return KUPL_OK;
+}
+
+void kupl_apply_proc_bind(void)
+{
+    kupl_set_proc_bind(g_proc_bind);
+}
+
 int kupl_places_init()
 {
-    kupl_enable_display_affinity = kupl_config_get_value(KUPL_DISPLAY_AFFINITY);
-
     g_places = (cpu_set_t *)kupl_calloc(static_cast<size_t>(CPU_SETSIZE), sizeof(cpu_set_t));
     if (kupl_unlikely(g_places == nullptr)) {
         return KUPL_ERROR;
@@ -523,7 +549,6 @@ int kupl_places_init()
 
     full_mask = cpuset;
     kupl_process_places_affinity();
-    kupl_executor_count_init();
     if (kupl_unlikely(g_num_places == 0)) {
         kupl_places_fini();
         return kupl_log_error_return(ERROR, "kupl places init failed");
@@ -547,16 +572,20 @@ void kupl_places_fini()
         return;
     }
     kupl_safe_free(g_places);
+    /* Drop the stale topology so a later init starts from a known state. */
+    CPU_ZERO(&full_mask);
+    g_num_places = 0;
 }
 
 static void kupl_set_insufficient_places()
 {
-    int places_per_exe = g_real_executor_count / g_num_places;
+    int executor_count = kupl_get_num_executors_inner();
+    int places_per_exe = executor_count / g_num_places;
     int places_count = 0;
-    int rem_places = g_real_executor_count - (places_per_exe * g_num_places);
+    int rem_places = executor_count - (places_per_exe * g_num_places);
     int place_id = 0;
     if (rem_places == 0) {
-        for (int i = 0; i < g_real_executor_count; ++i) {
+        for (int i = 0; i < executor_count; ++i) {
             kupl_executor_set_place_id(place_id, i);
             places_count++;
             if (places_count == places_per_exe) {
@@ -568,7 +597,7 @@ static void kupl_set_insufficient_places()
     }
     int gap = g_num_places / rem_places;
     int gap_count = gap;
-    for (int i = 0; i < g_real_executor_count; ++i) {
+    for (int i = 0; i < executor_count; ++i) {
         kupl_executor_set_place_id(place_id, i);
         places_count++;
         if ((places_count == places_per_exe) && rem_places && (gap_count == gap)) {
@@ -585,22 +614,23 @@ static void kupl_set_insufficient_places()
     }
 }
 
-void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind)
+static void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind)
 {
+    int executor_count = kupl_get_num_executors_inner();
     switch (proc_bind) {
         case KUPL_PLACES_PROC_BIND_FALSE:
-            for (int i = 0; i < g_real_executor_count; ++i) {
+            for (int i = 0; i < executor_count; ++i) {
                 kupl_executor_set_place_id(KUPL_PLACES_DEFAULT, i);
             }
             break;
         case KUPL_PLACES_PROC_BIND_MASTER:
-            for (int i = 0; i < g_real_executor_count; ++i) {
+            for (int i = 0; i < executor_count; ++i) {
                 kupl_executor_set_place_id(0, i);
             }
             break;
         case KUPL_PLACES_PROC_BIND_CLOSE:
-            if (g_num_places >= g_real_executor_count) {
-                for (int i = 0; i < g_real_executor_count; ++i) {
+            if (g_num_places >= executor_count) {
+                for (int i = 0; i < executor_count; ++i) {
                     kupl_executor_set_place_id(i, i);
                 }
             } else {
@@ -609,10 +639,10 @@ void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind)
             break;
         case KUPL_PLACES_PROC_BIND_TRUE:
         case KUPL_PLACES_PROC_BIND_SPREAD:
-            if (g_num_places >= g_real_executor_count) {
+            if (g_num_places >= executor_count) {
                 double current = 0;
-                double spacing = (double)(g_num_places + 1) / (double)g_real_executor_count;
-                for (int i = 0; i < g_real_executor_count; ++i) {
+                double spacing = (double)(g_num_places + 1) / (double)executor_count;
+                for (int i = 0; i < executor_count; ++i) {
                     int first = (int)current;
                     int last = (int)(current + spacing) - 1;
                     if (last >= g_num_places) {
