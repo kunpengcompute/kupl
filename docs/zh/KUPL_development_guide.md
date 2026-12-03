@@ -1381,7 +1381,7 @@ kupl_reduce_args_t *rd_args);
 |参数名|类型| 描述                          |
 |--|--|-----------------------------|
 |num|int| 规约操作的数量                     |
-|items|kupl_reduce_item_t *| 指向具体规约操作定义的指针，详细定义请参见[表 kupl_reduce_item_t](table_kupl_reduce_item_t) |
+|items|kupl_reduce_item_t *|指向具体规约操作定义的指针，详细定义请参见[表 3 kupl_reduce_item_t](#table_kupl_reduce_item_t)|
 
 **表 3** kupl_reduce_item_t的数据结构定义<a id="table_kupl_reduce_item_t"></a>
 
