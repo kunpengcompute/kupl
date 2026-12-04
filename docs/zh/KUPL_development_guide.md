@@ -1230,7 +1230,7 @@ pthread 281473535960192: tid: 1 task_in_loop exe 1 job
 
 >![](public_sys-resources/icon-note.gif) **说明：**<br>
 >上述示例演示了特定编码场景下，KUPL执行嵌套并行任务的流程。将环境变量KUPL_MAX_ACTIVE_LEVELS设置为2的情况下，按照上述示例的编码方式，能够实现2层嵌套并行任务。
->上述示例中，首先通过kupl_parallel_for函数开启外层的并行域；其次，在本次kupl_parallel_for调用中，每个线程执行的任务函数内，0号线程再次调用kupl_parallel_for函数执行并行计算任务，且在每个线程函数的结尾调用kupl_egroup_barrier接口；由此，实现了KUPL执行嵌套并行任务的流程。当前KUPL嵌套并行只支持上述特定场景，内层嵌套能够复用外层kupl_parallel_for的线程，进行计算。
+>上述示例中，首先通过kupl_parallel_for函数开启外层的并行域；其次，在本次kupl_parallel_for调用中，每个线程执行的任务函数内，0号线程再次调用kupl_parallel_for函数执行并行计算任务，且在每个线程函数的结尾调用kupl_egroup_barrier接口；由此，实现了KUPL执行嵌套并行任务的流程。当前KUPL嵌套并行只支持上述特定场景，内层嵌套能够复用外层kupl_parallel_for的线程，进行计算。该场景下，内层嵌套所使用的egroup之间不得存在executor重叠，须由用户自行保证。
 
 ##### kupl::parallel_for<a id="ZH-CN_TOPIC_0000002373565418"></a>
 

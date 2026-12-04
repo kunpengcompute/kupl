@@ -77,6 +77,8 @@ void kupl_ult_cleanup(kupl_ult_h ult);
 
 int kupl_ult_invoke(kupl_taskbase_t *tb);
 
+kupl_egroup_h kupl_ult_get_current_egroup();
+
 static const kupl_tb_ops_t ult_ops = {.ref = kupl_ult_ref, .deref = kupl_ult_deref, .invoke = kupl_ult_invoke};
 
 #ifdef __cplusplus

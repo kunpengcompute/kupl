@@ -34,20 +34,59 @@ static int max_active_levels;
 static int pf_num_thread;
 constexpr int KUPL_RD_NUM_MAX = 128;
 
-static kupl_egroup_h kupl_get_global_egroup(int num_threads)
+static kupl_egroup_h kupl_get_default_egroup(int num_threads, kupl_egroup_h egroup)
 {
+    // get the default egroup used by the current parallel for level when egroup is not set
     if (num_threads < 1 || num_threads > pf_num_thread) {
         return nullptr;
     }
-    if (g_egroups[num_threads] != nullptr) {
-        return g_egroups[num_threads];
+    int geid = kupl_get_executor_num();
+    if (kupl_unlikely(geid < 0 || geid >= pf_num_thread)) {
+        return nullptr;
     }
-    static int executor[KUPL_EXECUTOR_ID_MAX];
+    // the parent egroup is non-null when in nesting parallel
+    if (kupl_unlikely(egroup != nullptr)) {
+        int parent_size = (int)kupl_egroup_get_cur_size(egroup);
+        if (kupl_unlikely(parent_size == 0 || active_levels > max_active_levels)) {
+            return nullptr;
+        }
+        // num_threads is clamped to the parent size
+        // at max_active_levels, the egroup is serialized to a single executor
+        num_threads = (active_levels == max_active_levels) ? 1 : kupl_min(num_threads, parent_size);
+        int egroup_id = active_levels * pf_num_thread + geid;
+        if (g_egroups[egroup_id] != nullptr && (int)kupl_egroup_get_cur_size(g_egroups[egroup_id]) == num_threads) {
+            return g_egroups[egroup_id];
+        }
+        kupl_egroup_destroy(g_egroups[egroup_id]);
+        int executor[KUPL_EXECUTOR_ID_MAX];
+        int j = 0;
+        for (int i = geid; i <= (int)egroup->cur.max_eid; i++) {
+            if (j == num_threads) {
+                break;
+            }
+            if (CPU_ISSET(i, &(egroup)->cur.eid_set)) {
+                executor[j] = i;
+                j++;
+            }
+        }
+        num_threads = j;
+        if (kupl_unlikely(num_threads == 0)) {
+            return nullptr;
+        }
+        g_egroups[egroup_id] = kupl_egroup_create(executor, num_threads);
+        return g_egroups[egroup_id];
+    }
+    // the parent egroup is null when not in nesting parallel, use global egroup
+    if (g_egroups[geid] != nullptr && (int)kupl_egroup_get_cur_size(g_egroups[geid]) == num_threads) {
+        return g_egroups[geid];
+    }
+    kupl_egroup_destroy(g_egroups[geid]);
+    int executor[KUPL_EXECUTOR_ID_MAX];
     for (int i = 0; i < num_threads; i++) {
-        executor[i] = i;
+        executor[i] = (geid + i) % pf_num_thread;
     }
-    g_egroups[num_threads] = kupl_egroup_create(executor, num_threads);
-    return g_egroups[num_threads];
+    g_egroups[geid] = kupl_egroup_create(executor, num_threads);
+    return g_egroups[geid];
 }
 
 static kupl_always_inline kupl_graph_h kupl_pf_graph_get()
@@ -540,12 +579,13 @@ static void kupl_loop_func(void *args)
     static thread_local int geid = kupl_get_executor_num();
     int master_eid = g_pf[current_active_levels * pf_num_thread + geid].master_eid;
     auto &pf = g_pf[current_active_levels * pf_num_thread + master_eid];
+    kupl_egroup_h egroup_original = g_ult[geid].tb.egroup;
     g_ult[geid].tb.egroup = pf.egroup;
 
     int tid = static_cast<int>(pf.egroup->cur.eid2lid[geid]);
     pf.policy_func(range, pf, tid, pf.num_threads);
 
-    g_ult[geid].tb.egroup = nullptr;
+    g_ult[geid].tb.egroup = egroup_original;
     auto &barrier = kupl::FlagBarrier::getInstance(current_active_levels);
     barrier.leave(pf.egroup, pf.num_threads, master_eid);
     if (pf.post_func) {
@@ -637,9 +677,10 @@ static int kupl_omp_parallel(kupl_pf_t &pf)
     for (int i = 0; i < pf.num_threads; ++i) {
         active_levels++;
         int geid = kupl_get_executor_num();
+        kupl_egroup_h egroup_original = g_ult[geid].tb.egroup;
         g_ult[geid].tb.egroup = pf.egroup;
         pf.policy_func(local_range, pf, i, pf.num_threads);
-        g_ult[geid].tb.egroup = nullptr;
+        g_ult[geid].tb.egroup = egroup_original;
         active_levels--;
     }
 
@@ -728,17 +769,18 @@ static kupl_always_inline int kupl_parallel_for_resolve(kupl_parallel_for_desc_t
                                                         int &num_threads)
 {
     // explicit egroup, or inherit the egroup of the enclosing region (read-only, desc is not modified)
-    egroup = (desc->egroup != nullptr) ? desc->egroup : kupl_get_current_egroup();
+    egroup = (desc->egroup != nullptr) ? desc->egroup : kupl_task_get_current_egroup();
     if (egroup != nullptr) {
         num_threads = kupl_parallel_for_num_threads(desc, egroup);
         return KUPL_OK;
     }
     // default egroup: num_threads is decided first, then the egroup matching it is used
     num_threads = kupl_parallel_for_num_threads(desc, nullptr);
-    egroup = kupl_get_global_egroup(num_threads);
+    egroup = kupl_get_default_egroup(num_threads, kupl_ult_get_current_egroup());
     if (kupl_unlikely(egroup == nullptr)) {
         return kupl_log_error_return(ERROR, "get global egroup failed: num_threads=%d", num_threads);
     }
+    num_threads = (int)kupl_egroup_get_cur_size(egroup);
     return KUPL_OK;
 }
 
@@ -767,9 +809,10 @@ int kupl_parallel_for(kupl_parallel_for_desc_t *desc, kupl_pf_func_t func, void 
         pf.master_eid = master_eid;
         active_levels++;
         auto ult = kupl_executor_get_pf_ult();
+        kupl_egroup_h egroup_original = ult->tb.egroup;
         ult->tb.egroup = egroup;
         func(desc->range, args, 0, 1);
-        ult->tb.egroup = nullptr;
+        ult->tb.egroup = egroup_original;
         active_levels--;
         return KUPL_OK;
     }
@@ -974,7 +1017,8 @@ int kupl_get_kernel_concurrency()
 static int kupl_global_egroup_create(int num_threads)
 {
     // only allocate the egroup table here, each entry is created lazily by kupl_get_global_egroup
-    g_egroups = (kupl_egroup_h *)kupl_calloc((size_t)num_threads + 1, sizeof(kupl_egroup_h));
+    g_egroups =
+        (kupl_egroup_h *)kupl_calloc((size_t)num_threads * (KUPL_PARALLEL_MAX_ACTIVE_LEVEL + 1), sizeof(kupl_egroup_h));
     if (kupl_unlikely(g_egroups == nullptr)) {
         return kupl_log_error_return(ERROR, "parallel for egroup create failed");
     }
@@ -986,7 +1030,7 @@ static void kupl_global_egroup_destroy()
     if (g_egroups == nullptr) {
         return;
     }
-    for (int i = 1; i <= pf_num_thread; i++) {
+    for (int i = 0; i < pf_num_thread * (KUPL_PARALLEL_MAX_ACTIVE_LEVEL + 1); i++) {
         if (g_egroups[i] != nullptr) {
             kupl_egroup_destroy(g_egroups[i]);
         }
@@ -1039,6 +1083,7 @@ static int kupl_global_ult_init(int num_threads)
             goto err;
         }
         kupl_executor_set_pf_ult(&g_ult[i], i);
+        g_ult[i].tb.egroup = nullptr;
     }
     return KUPL_OK;
 err:

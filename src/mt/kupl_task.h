@@ -97,6 +97,8 @@ void kupl_task_cleanup(kupl_task_h task);
 
 int kupl_task_wait(kupl_task_h task);
 
+kupl_egroup_h kupl_task_get_current_egroup();
+
 #ifdef __cplusplus
 }
 #endif

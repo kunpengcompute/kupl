@@ -75,3 +75,12 @@ int kupl_ult_invoke(kupl_taskbase_t *tb)
     KUPL_PTRACE_END(KUPL_PTRACE_ULT_INVOKE);
     return 1;
 }
+
+kupl_egroup_h kupl_ult_get_current_egroup()
+{
+    auto ult = kupl_executor_get_pf_ult();
+    if (kupl_likely(ult != nullptr)) {
+        return ult->tb.egroup;
+    }
+    return nullptr;
+}
