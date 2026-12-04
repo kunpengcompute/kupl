@@ -1,24 +1,12 @@
 # KUPL开发指南<a id="ZH-CN_TOPIC_0000001889949310"></a>
+
 本文档介绍鲲鹏统一并行加速库（KUPL）的概念、使用指导与库函数说明。
-
-- **[概念介绍](#ZH-CN_TOPIC_0000001967070205)**
-
-- **[使用指导](#ZH-CN_TOPIC_0000001933989017)**
-
-- **[KUPL库函数说明](#ZH-CN_TOPIC_0000002043915589)**
 
 ## 概念介绍<a id="ZH-CN_TOPIC_0000001967070205"></a>
 
 鲲鹏统一并行加速库（Kunpeng Unified Parallel Library，以下简称KUPL）提供了基于鲲鹏平台优化的并行加速基础库函数，所有接口用C/C++、汇编语言实现。本加速库提供包括底层线程管理、任务调度、线程同步、内存申请、共享内存申请、共享内存通信、矩阵编程计算等在内的基础功能，充分发挥鲲鹏处理器的硬件特性，提供高性能的基础接口。
 
-
 ## 使用指导<a id="ZH-CN_TOPIC_0000001933989017"></a>
-
-- **[使用KUPL加速KML（Kunpeng Math Library，鲲鹏数学库）直接求解法](#ZH-CN_TOPIC_0000002076263470)**
-
-- **[使用KUPL API进行并行计算加速](#ZH-CN_TOPIC_0000002111902621)**
-
-- **[使用KUPL PROF进行全量的函数时序统计](#ZH-CN_TOPIC_0000002195783633)**
 
 ### 使用KUPL加速KML直接求解法<a id="ZH-CN_TOPIC_0000002076263470"></a>
 
@@ -85,40 +73,32 @@ KUPL对外提供profile和trace两个工具，来提供运行时的时序统计�
    - KUPL_PROF_LEVEL=trace：开启全量的函数时序统计
 4. 程序运行结束时，如果配置了KUPL_PROF_LEVEL=statistic或 KUPL_PROF_LEVEL=trace则会在程序运行结束的打印结尾生成函数累计计时profile报告（报告表头字段详情见[表1 函数累计计时profile报告的表头字段说明](#table23040407177)），如果配置了KUPL_PROF_LEVEL=trace还可以在程序运行目录下生成ptrace文件，其中包含各个进程中各个线程运行情况的统计文件（以.json文件保存），该文件可以通过chrome://tracing网页（请使用Chrome 94以上版本的Chrome浏览器运行）来观看可视化版本报告（即把想要观看的文件导入进网页）。
 
-**表 1** 函数累计计时profile报告的表头字段说明<a id="table23040407177"></a>
+   **表 1** 函数累计计时profile报告的表头字段说明<a id="table23040407177"></a>
 
-|信息名称|描述|
-|--|--|
-|thread_id|执行线程id|
-|msg_id|函数信息号|
-|msg|函数信息名称|
-|sum(ms)|函数总耗时（毫秒）|
-|count|函数执行次数|
-|avg(ns)|函数平均耗时（纳秒）|
-|max(ns)|函数单次最大耗时（纳秒）|
-|min(ns)|函数单次最小耗时（纳秒）|
+   |信息名称|描述|
+   |--|--|
+   |thread_id|执行线程id|
+   |msg_id|函数信息号|
+   |msg|函数信息名称|
+   |sum(ms)|函数总耗时（毫秒）|
+   |count|函数执行次数|
+   |avg(ns)|函数平均耗时（纳秒）|
+   |max(ns)|函数单次最大耗时（纳秒）|
+   |min(ns)|函数单次最小耗时（纳秒）|
 
+   **表 2** 函数累计计时profile报告的msg字段支持种类含义说明
 
-**表 2** 函数累计计时profile报告的msg字段支持种类含义说明
+   |msg信息名称|函数行为|
+   |--|--|
+   |task_execute|提交给KUPL的任务执行耗时|
+   |task_finish|提交给KUPL的任务执行完毕后释放资源耗时|
+   |sched_add_taskbase|向KUPL底层Sched中提交任务耗时|
+   |sched_get_taskbase|从KUPL底层Sched中获取任务耗时|
 
-|msg信息名称|函数行为|
-|--|--|
-|task_execute|提交给KUPL的任务执行耗时|
-|task_finish|提交给KUPL的任务执行完毕后释放资源耗时|
-|sched_add_taskbase|向KUPL底层Sched中提交任务耗时|
-|sched_get_taskbase|从KUPL底层Sched中获取任务耗时|
-
-
-> ![](public_sys-resources/icon-note.gif) **说明：**<br>
-> 通过网页观看可视化版本报告建议使用Chrome浏览器。
+   > ![](public_sys-resources/icon-note.gif) **说明：**<br>
+   > 通过网页观看可视化版本报告建议使用Chrome浏览器。
 
 ## 库函数说明<a id="ZH-CN_TOPIC_0000002043915589"></a>
-
-- **[函数说明](#ZH-CN_TOPIC_0000002111464725)**
-
-- **[环境变量](#ZH-CN_TOPIC_0000002724392989)**
-
-- **[函数定义](#ZH-CN_TOPIC_0000002076100294)**
 
 ### 函数说明<a id="ZH-CN_TOPIC_0000002111464725"></a>
 
@@ -138,7 +118,6 @@ KUPL提供了基于鲲鹏平台优化的并行加速基础库函数，所有接�
 |KUPL_PROC_BIND|KUPL全局的places绑定策略，可设置为false，true，spread，close，master五种策略。其中spread，close，master三种绑定策略分别代表线程尽可能均匀分散到不同的 places，线程紧密聚集在主线程附近的 places，所有线程都绑定到主线程所在的 place；例如4个线程绑定到设置为0-15核的places上，spread策略绑0、4、8、12号核，close策略绑0、1、2、3号核，master策略均绑0核。当环境变量设置为false时，表示不绑定，且后续通过kupl_push_proc_bind接口设置绑定策略将被禁用。该环境变量默认值为true，表示线程绑定，且默认采用spread策略。|false，true，spread，close，master|true|
 |KUPL_DISPLAY_AFFINITY|是否打印亲和性配置信息。该环境变量默认值为0，表示不打印亲和性信息；该环境变量设置为1时，打印亲和性信息。具体的，将在初始化时以及亲和性发生变化时打印亲和性信息。|0，1|0|
 
-
 **表 2** 调度相关
 
 |环境变量名|变量意义|有效值|默认值|
@@ -149,14 +128,12 @@ KUPL提供了基于鲲鹏平台优化的并行加速基础库函数，所有接�
 |KUPL_SCHED_POLICY|选择task调度策略。KUPL当前支持static_mq与mq两种task调度策略，static_mq调度策略表示只允许当前线程调度本线程队列的task任务，mq调度策略表示允许线程间互相窃取task任务。默认task调度策略为static_mq。|static_mq，mq|static_mq|
 |KUPL_EXECUTOR_WAIT_POLICY|控制executor空闲时的线程行为。KUPL当前支持active与passive两种task机制，active表示空闲线程保持活跃状态，持续轮询任务队列，准备立即执行新任务；passive表示空闲线程主动让出CPU资源，进入休眠状态，等待调度唤醒。该环境变量默认值为active。|active，passive|active|
 
-
 **表 3** 多线程编程相关
 
 |环境变量名|变量意义|有效值|默认值|
 |--|--|--|--|
 |KUPL_MAX_ACTIVE_LEVELS|KUPL并行域的最大嵌套层数。该环境变量默认值为1，表示KUPL并行计算不允许嵌套并行；该环境变量设置为2时，表示kupl_parallel_for并行计算接口在特定场景与用法下，允许2层嵌套并行。当前嵌套只支持特定编码场景。|1，2|1|
 |KUPL_KERNEL_CONCURRENCY|KUPL并行域的默认并发度。最小值为0，最大值为1024。该环境变量默认值为0，表示并行域的默认并发度将由系统自动设置为KUPL executor的数量。|0 - 1024|0|
-
 
 **表 4** 内存相关
 
@@ -171,7 +148,6 @@ KUPL提供了基于鲲鹏平台优化的并行加速基础库函数，所有接�
 |KUPL_SHM_ENABLE_HUGEPAGE|共享内存是否开启大页。该环境变量默认值为n，表示共享内存不开启大页；该环境变量设置为y时，共享内存开启大页。|y，n|n|
 |KUPL_ENABLE_MPOOL|是否开启内部mpool。该环境变量默认值为n，表示内部不开启mpool；该环境变量设置为y时，表示内部开启mpool。|y，n|n|
 
-
 **表 5** profiling相关
 
 |环境变量名|变量意义|有效值|默认值|
@@ -180,26 +156,7 @@ KUPL提供了基于鲲鹏平台优化的并行加速基础库函数，所有接�
 |KUPL_PTRACE_PATH|profiling统计文件的存储路径。确定profile/trace统计文件的存储路径，该路径默认设置为 ./ptrace/。|自定义路径|./ptrace/|
 |KUPL_PROF_LEVEL|开启profiling统计的级别。可设置为statistic与trace两种级别，其中statistic代表仅开启profile，trace代表开启profile和trace。|statistic，trace|-|
 
-
 ### 函数定义<a id="ZH-CN_TOPIC_0000002076100294"></a>
-
-- **[返回值定义](#ZH-CN_TOPIC_0000002111579697)**
-
-- **[executor相关函数](#ZH-CN_TOPIC_0000002075945582)**
-
-- **[多线程编程函数](#ZH-CN_TOPIC_0000002076100310)**
-
-- **[计算图编程函数](#ZH-CN_TOPIC_0000002111464745)**
-
-- **[多队列多流编程函数](#ZH-CN_TOPIC_0000002205175113)**
-
-- **[内存管理函数](#ZH-CN_TOPIC_0000002111579733)**
-
-- **[共享内存通信函数](#ZH-CN_TOPIC_0000002111579741)**
-
-- **[矩阵编程接口函数](#ZH-CN_TOPIC_0000002200346694)**
-
-- **[公共函数](#ZH-CN_TOPIC_0000002045421225)**
 
 #### 返回值定义<a id="ZH-CN_TOPIC_0000002111579697"></a>
 
@@ -210,32 +167,7 @@ KUPL提供了基于鲲鹏平台优化的并行加速基础库函数，所有接�
 |KUPL_OK|int|0|执行成功。|
 |KUPL_ERROR|int|-1|执行过程出现错误，执行失败。|
 
-
 #### executor相关函数<a id="ZH-CN_TOPIC_0000002075945582"></a>
-
-- **[概念说明](#ZH-CN_TOPIC_0000002111464733)**
-
-- **[kupl_get_num_executors](#ZH-CN_TOPIC_0000002076100302)**
-
-- **[kupl_get_executor_num](#ZH-CN_TOPIC_0000002111579705)**
-
-- **[kupl_egroup_create](#ZH-CN_TOPIC_0000002075945586)**
-
-- **[kupl_egroup_destroy](#ZH-CN_TOPIC_0000002111464737)**
-
-- **[kupl_egroup_borrow](#ZH-CN_TOPIC_0000002076100306)**
-
-- **[kupl_egroup_return](#ZH-CN_TOPIC_0000002111579713)**
-
-- **[kupl_egroup_reset](#ZH-CN_TOPIC_0000002075945590)**
-
-- **[kupl_egroup_barrier](#ZH-CN_TOPIC_0000002111464741)**
-
-- **[kupl_egroup_fork_barrier](#ZH-CN_TOPIC_0000002512237486)**
-
-- **[kupl_egroup_join_barrier](#ZH-CN_TOPIC_0000002512397466)**
-
-- **[kupl_push_proc_bind](#ZH-CN_TOPIC_0000002750408503)**
 
 ##### 概念说明<a id="ZH-CN_TOPIC_0000002111464733"></a>
 
@@ -344,7 +276,6 @@ kupl_egroup_h kupl_egroup_create(int *executors, int executors_num);
 |executors|int *|组成egroup的executor，具体参数传入方式为将需要构成集合的执行器的编号赋值给该数组<br>约束：<br>0≤executors[i]≤kupl_get_num_executors()|输入|
 |executors_num|int|egroup中executor数量<br>约束：<br>0≤executors_num≤kupl_get_num_executors()|输入|
 
-
 **返回值<a id="section76021111175810"></a>**
 
 - 成功：返回创建的egroup
@@ -388,7 +319,6 @@ void kupl_egroup_destroy(kupl_egroup_h group);
 |--|--|--|--|
 |group|kupl_egroup_h|需要销毁的egroup|输入|
 
-
 **示例<a id="section135891728122511"></a>**
 
 ```cpp
@@ -427,7 +357,6 @@ int kupl_egroup_borrow(kupl_egroup_h dest, kupl_egroup_h src);
 |--|--|--|--|
 |dest|kupl_egroup_h|需要取用executor的egroup|输入/输出|
 |src|kupl_egroup_h|给出executor的egroup|输入/输出|
-
 
 **返回值<a id="section158659159291"></a>**
 
@@ -548,7 +477,6 @@ void kupl_egroup_reset(kupl_egroup_h group);
 |--|--|--|--|
 |group|kupl_egroup_h|需要重置的egroup对象，egroup为nullptr时，默认barrier全局|输入/输出|
 
-
 **示例<a id="section1219894919512"></a>**
 
 ```cpp
@@ -596,7 +524,6 @@ void kupl_egroup_barrier(kupl_egroup_h group);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |group|kupl_egroup_h|执行barrier操作的egroup对象|输入|
-
 
 **示例<a id="section49926610271"></a>**
 
@@ -669,7 +596,6 @@ void kupl_egroup_fork_barrier(kupl_egroup_h group);
 |--|--|--|--|
 |group|kupl_egroup_h|执行fork barrier操作的egroup对象|输入|
 
-
 **示例<a id="section49926610271"></a>**
 
 ```cpp
@@ -738,7 +664,6 @@ void kupl_egroup_join_barrier(kupl_egroup_h group);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |group|kupl_egroup_h|执行join barrier操作的egroup对象|输入|
-
 
 **示例<a id="section49926610271"></a>**
 
@@ -829,28 +754,6 @@ int main()
 >- 上述kupl_push_proc_bind函数设置places绑定策略，先后将绑定策略设置为spread、master与close。在环境变量KUPL_DISPLAY_AFFINITY=1且KUPL_PROC_BIND不设置为false的情况下，能够通过打印获取不同绑定策略下的亲和性绑定信息。
 
 #### 多线程编程函数<a id="ZH-CN_TOPIC_0000002076100310"></a>
-
-- **[概念说明](#ZH-CN_TOPIC_0000002111579717)**
-
-- **[kupl_get_thread_num](#ZH-CN_TOPIC_0000002723327847)**
-
-- **[kupl_get_kernel_concurrency_local](#ZH-CN_TOPIC_0000002750322747)**
-
-- **[kupl_set_kernel_concurrency_local](#ZH-CN_TOPIC_0000002750402823)**
-
-- **[kupl_get_kernel_concurrency](#ZH-CN_TOPIC_0000002720762958)**
-
-- **[kupl_set_kernel_concurrency](#ZH-CN_TOPIC_0000002720922876)**
-
-- **[kupl_get_max_concurrency](#ZH-CN_TOPIC_0000002750502827)**
-
-- **[kupl_parallel_for](#ZH-CN_TOPIC_0000002075945594)**
-
-- **[kupl::parallel_for](#ZH-CN_TOPIC_0000002373565418)**
-
-- **[kupl_parallel_for_reduce](#ZH-CN_TOPIC_0000002593755455)**
-
-- **[kupl_in_parallel](#ZH-CN_TOPIC_0000002601709429)**
 
 ##### 概念说明<a id="ZH-CN_TOPIC_0000002111579717"></a>
 
@@ -953,10 +856,9 @@ void kupl_set_kernel_concurrency_local(int num);
 
 **表 1** 参数定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|num|int|需要设置的当前线程的算子并发度的值约束：1≤num≤kupl_get_num_executors()。当输入不在约束范围内时，内部设置num为kupl_get_num_executors()|输入|
-
+|参数名|类型| 描述                                                                                                       |输入/输出|
+|--|--|----------------------------------------------------------------------------------------------------------|--|
+|num|int| 需要设置的当前线程的算子并发度的值。<br>约束：<br>1≤num≤kupl_get_num_executors()。当输入不在约束范围内时，内部设置num为kupl_get_num_executors() |输入|
 
 **示例<a id="section139721521623"></a>**
 
@@ -1031,10 +933,9 @@ void kupl_set_kernel_concurrency(int num);
 
 **参数<a id="section116191628556"></a>**
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|num|int|需要设置的算子并发度的值约束：1≤num≤kupl_get_num_executors()；当输入不在约束范围内时，内部设置num为kupl_get_num_executors()|输入|
-
+|参数名|类型| 描述                                                                                                  |输入/输出|
+|--|--|-----------------------------------------------------------------------------------------------------|--|
+|num|int| 需要设置的算子并发度的值。<br>约束：<br>1≤num≤kupl_get_num_executors()；当输入不在约束范围内时，内部设置num为kupl_get_num_executors() |输入|
 
 **示例<a id="section153811225185510"></a>**
 
@@ -1112,33 +1013,31 @@ int kupl_parallel_for(kupl_parallel_for_desc_t *desc, kupl_pf_func_t func, void 
 
 **表 1** 参数定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|desc|kupl_parallel_for_desc_t *|parallel for循环任务的描述，指向kupl_parallel_for_desc_t结构体的指针，具体见下方kupl_parallel_for_desc_t数据结构表|输入|
-|func|kupl_pf_func_t|parallel for循环任务的函数，该函数必须定义为如下形式：void (*kupl_pf_func_t)(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)；其中args为该结构体传入的args参数，nd_range表示经过kupl_parallel_for内部处理后该函数实际执行的循环区域，tid与tnum表示当前函数执行所在线程编号与总线程数|输入|
-|args|void *|func函数需要传入的参数|输入|
+|参数名|类型| 描述                                                                                                                                                                                                                |输入/输出|
+|--|--|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--|
+|desc|kupl_parallel_for_desc_t *| parallel for循环任务的描述，指向kupl_parallel_for_desc_t结构体的指针，具体见下方[kupl_parallel_for_desc_t数据结构表](#table_kupl_parallel_for_desc_t)                                                                                                                      |输入|
+|func|kupl_pf_func_t| parallel for循环任务的函数，该函数必须定义为如下形式：void (*kupl_pf_func_t)(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)；其中args为该结构体传入的args参数，nd_range表示经过kupl_parallel_for内部处理后该函数实际执行的循环区域，tid与tnum表示当前函数执行所在线程编号与总线程数 |输入|
+|args|void *| func函数需要传入的参数                                                                                                                                                                                                     |输入|
 
 
-**表 2** kupl_parallel_for_desc_t的数据结构定义
+**表 2** kupl_parallel_for_desc_t的数据结构定义<a id="table_kupl_parallel_for_desc_t"></a>
 
-|参数名|类型|描述|
-|--|--|--|
-|field_mask|uint64_t|结构体中有效字段的掩码，使用kupl_parallel_for_desc_field中的位标识。此掩码中未指定的字段将被忽略。当前所有字段都为必填项。|
-|range|kupl_nd_range_t *|parallel for范围，指向kupl_nd_range_t结构体的指针，请参见[表 3](#table_kupl_nd_range_t)|
-|egroup|kupl_egroup_h|执行for循环任务的egroup，即能在哪个egroup中的executor执行器上执行；可设置为空指针，即不指定egroup|
-|concurrency|int|for循环任务的并发度；可设置为KUPL_CONCURRENCY_DEFAULT，即不指定并发度|
-|policy|kupl_loop_policy_type_t|parallel for任务遵循的切分策略，当前可设置为<ul><li>KUPL_LOOP_POLICY_STATIC，表示静态切分策略：平均切</li><li>KUPL_LOOP_POLICY_DYNAMIC，表示动态切分策略</li><li>KUPL_LOOP_POLICY_TASK，表示所有任务会被静态切分但会被以task形式提交用于动态调度</li></ul>|
-
+|参数名|类型| 描述                                                                                                                                                                                         |
+|--|--|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|field_mask|uint64_t| 结构体中有效字段的掩码，使用kupl_parallel_for_desc_field中的位标识。此掩码中未指定的字段将被忽略。当前所有字段都为必填项。                                                                                                                |
+|range|kupl_nd_range_t *| parallel for范围，指向kupl_nd_range_t结构体的指针，请参见[表 3](#table_kupl_nd_range_t)。                                                                                                                   |
+|egroup|kupl_egroup_h| 执行for循环任务的egroup，即能在哪个egroup中的executor执行器上执行；可设置为空指针，即不指定egroup。                                                                                                                           |
+|concurrency|int| for循环任务的并发度；可设置为KUPL_CONCURRENCY_DEFAULT，即不指定并发度。                                                                                                                                          |
+|policy|kupl_loop_policy_type_t| parallel for任务遵循的切分策略，当前可设置为：<ul><li>KUPL_LOOP_POLICY_STATIC，表示静态切分策略：平均切</li><li>KUPL_LOOP_POLICY_DYNAMIC，表示动态切分策略</li><li>KUPL_LOOP_POLICY_TASK，表示所有任务会被静态切分但会被以task形式提交用于动态调度</li></ul> |
 
 **表 3** kupl_nd_range_t的数据结构定义<a id="table_kupl_nd_range_t"></a>
 
-|参数名|类型|描述|
-|--|--|--|
-|dim|int|parallel for范围的维度，最大值为KUPL_MAX_DIM_SIZE，当前为3|
-|nd_range|kupl_range_t[]|每个维度的具体范围，例如nd_range[0]表示维度0的范围；nd_range数组大小为KUPL_MAX_DIM_SIZE；kupl_range_t数据结构说明具体见下表|
+|参数名|类型| 描述                                                                                                                 |
+|--|--|--------------------------------------------------------------------------------------------------------------------|
+|dim|int| parallel for范围的维度，最大值为KUPL_MAX_DIM_SIZE，当前为3。                                                                      |
+|nd_range|kupl_range_t[]| 每个维度的具体范围，例如nd_range[0]表示维度0的范围；nd_range数组大小为KUPL_MAX_DIM_SIZE；kupl_range_t数据结构说明具体见[表 4](#table_kupl_range_t)。 |
 
-
-**表 4** kupl_range_t的数据结构定义
+**表 4** kupl_range_t的数据结构定义<a id="table_kupl_range_t"></a>
 
 |参数名|类型|描述|
 |--|--|--|
@@ -1146,7 +1045,6 @@ int kupl_parallel_for(kupl_parallel_for_desc_t *desc, kupl_pf_func_t func, void 
 |upper|int64_t|parallel for循环的结束值，即范围的上限|
 |step|int64_t|parallel for循环的步长，即每次循环增大的值|
 |blocksize|int64_t|任务拆分后，每次执行一个block，每个block包含的最小迭代次数是blocksize，可以使用KUPL_BLOCKSIZE_DEFAULT表示默认blocksize。当前静态切分策略下blocksize不生效，kupl会按线程数均分数据。只有动态切分和task切分策略下生效，blocksize默认值为1。|
-
 
 由于kupl_nd_range_t的数据结构较为复杂，因此在允许用户自行配置数据结构的同时，也提供了相应的宏，以供用户便捷地配置维度为1的kupl_nd_range_t。具体的宏如[表 kupl_nd_range_t的宏定义](#table185621811174414)所示。
 
@@ -1162,7 +1060,6 @@ int kupl_parallel_for(kupl_parallel_for_desc_t *desc, kupl_pf_func_t func, void 
 |KUPL_STRIDE_2D_RANGE_INIT(_range, _row_begin, _row_end, _row_step, _row_blocksize, _col_begin, _col_end, _col_step, _col_blocksize)|配置维度为2的parallel for范围<br>具体功能：<br>将_range的维度设置为2；将(_range).nd_range[0]的下限、上限、步长、块大小分别设置为_col_begin、_col_end、_col_step、_col_blocksize；将(_range).nd_range[1]的上限、下限、步长、块大小分别设置为_row_begin、_row_end、_row_step、_row_blocksize|
 |KUPL_3D_RANGE_INIT(_range, _page_begin, _page_end, _row_begin, _row_end, _col_begin, _col_end)|配置维度为3、步长为1的parallel for范围<br>具体功能：<br>将_range的维度设置为3；将(_range).nd_range[0]的下限、上限、步长、块大小分别设置为_col_begin、_col_end、1、KUPL_BLOCKSIZE_DEFAULT；将(_range).nd_range[1]的下限、上限、步长、块大小分别设置为_row_begin、_row_end、1、KUPL_BLOCKSIZE_DEFAULT；将(_range).nd_range[2]的下限、上限、步长、块大小分别设置为_page_begin、_page_end、1、KUPL_BLOCKSIZE_DEFAULT|
 |KUPL_STRIDE_3D_RANGE_INIT(_range, _page_begin, _page_end, _page_step, _page_blocksize, _row_begin, _row_end, _row_step, _row_blocksize, _col_begin, _col_end, _col_step, _col_blocksize)|配置维度为3的parallel for范围<br>具体功能：<br>将_range的维度设置为3；将(_range).nd_range[0]的下限、上限、步长、块大小分别设置为_col_begin、_col_end、_col_step、_col_blocksize;  将(_range).nd_range[1]的下限、上限、步长、块大小分别设置为_row_begin、_row_end、_row_step、_row_blocksize; 将(_range).nd_range[2]的下限、上限、步长、块大小分别设置为_page_begin、_page_end、_page_step、_page_blocksize|
-
 
 **返回值<a id="section114781591571"></a>**
 
@@ -1354,7 +1251,6 @@ using pf_lambda = std::function<void(const kupl_nd_range_t *nd_range, const int 
 |desc|kupl_parallel_for_desc_t *|parallel for循环任务的描述，指向kupl_parallel_for_desc_t结构体的指针，具体见下方kupl_parallel_for_desc_t数据结构表|输入|
 |func|pf_lambda|parallel for循环任务的函数，该函数必须定义为如下形式：std::function<void(const kupl_nd_range_t *nd_range, const int tid, const int tnum)>；其中nd_range表示经过kupl_parallel_for内部处理后该函数实际执行的循环区域，tid与tnum表示当前函数执行所在线程编号与总线程数|输入|
 
-
 **表 2** kupl_parallel_for_desc_t的数据结构定义
 
 |参数名|类型|描述|
@@ -1365,7 +1261,6 @@ using pf_lambda = std::function<void(const kupl_nd_range_t *nd_range, const int 
 |concurrency|int|for循环任务的并发度；可设置为KUPL_CONCURRENCY_DEFAULT，即不指定并发度。|
 |policy|kupl_loop_policy_type_t|parallel for任务遵循的切分策略，当前可设置为<ul><li>KUPL_LOOP_POLICY_STATIC，表示静态切分策略：平均切。</li><li>KUPL_LOOP_POLICY_DYNAMIC，表示动态切分策略。</li><li>KUPL_LOOP_POLICY_TASK，表示所有任务会被静态切分但会被以task形式提交用于动态调度。</li></ul>|
 
-
 **表 3** kupl_nd_range_t的数据结构定义
 
 |参数名|类型|描述|
@@ -1373,14 +1268,12 @@ using pf_lambda = std::function<void(const kupl_nd_range_t *nd_range, const int 
 |dim|int|parallel for范围的维度，最大值为KUPL_MAX_DIM_SIZE，当前为3|
 |nd_range|kupl_range_t[]|每个维度的具体范围，例如nd_range[0]表示维度0的范围；nd_range数组大小为KUPL_MAX_DIM_SIZE；kupl_range_t数据结构说明具体见下表|
 
-
 **表 4** kupl_nd_range_t的数据结构定义
 
 |参数名|类型|描述|
 |--|--|--|
 |dim|int|parallel for范围的维度，最大值为KUPL_MAX_DIM_SIZE，当前为3|
 |nd_range|kupl_range_t[]|每个维度的具体范围，例如nd_range[0]表示维度0的范围；nd_range数组大小为KUPL_MAX_DIM_SIZE；kupl_range_t数据结构说明具体见下表|
-
 
 **表 5** kupl_range_t的数据结构定义
 
@@ -1390,7 +1283,6 @@ using pf_lambda = std::function<void(const kupl_nd_range_t *nd_range, const int 
 |upper|int64_t|parallel for循环的结束值，即范围的上限|
 |step|int64_t|parallel for循环的步长，即每次循环增大的值|
 |blocksize|int64_t|任务拆分后，每次执行一个block，每个block包含的最小迭代次数是blocksize，可以使用KUPL_BLOCKSIZE_DEFAULT表示默认blocksize。当前静态切分策略下blocksize不生效，kupl会按线程数均分数据。只有动态切分和task切分策略下生效，blocksize默认值为1。|
-
 
 由于kupl_nd_range_t的数据结构较为复杂，因此在允许用户自行配置数据结构的同时，也提供了相应的宏，以供用户便捷地配置维度为1的kupl_nd_range_t。具体的宏如[表 kupl_nd_range_t的宏定义](#table185621811174414)所示。
 
@@ -1406,7 +1298,6 @@ using pf_lambda = std::function<void(const kupl_nd_range_t *nd_range, const int 
 |KUPL_STRIDE_2D_RANGE_INIT(_range, _row_begin, _row_end, _row_step, _row_blocksize, _col_begin, _col_end, _col_step, _col_blocksize)|配置维度为2的parallel for范围<br>具体功能：<br>将_range的维度设置为2；将(_range).nd_range[0]的下限、上限、步长、块大小分别设置为_col_begin、_col_end、_col_step、_col_blocksize；将(_range).nd_range[1]的上限、下限、步长、块大小分别设置为_row_begin、_row_end、_row_step、_row_blocksize|
 |KUPL_3D_RANGE_INIT(_range, _page_begin, _page_end, _row_begin, _row_end, _col_begin, _col_end)|配置维度为3、步长为1的parallel for范围<br>具体功能：<br>将_range的维度设置为3；将(_range).nd_range[0]的下限、上限、步长、块大小分别设置为_col_begin、_col_end、1、KUPL_BLOCKSIZE_DEFAULT；将(_range).nd_range[1]的下限、上限、步长、块大小分别设置为_row_begin、_row_end、1、KUPL_BLOCKSIZE_DEFAULT；将(_range).nd_range[2]的下限、上限、步长、块大小分别设置为_page_begin、_page_end、1、KUPL_BLOCKSIZE_DEFAULT|
 |KUPL_STRIDE_3D_RANGE_INIT(_range, _page_begin, _page_end, _page_step, _page_blocksize, _row_begin, _row_end, _row_step, _row_blocksize, _col_begin, _col_end, _col_step, _col_blocksize)|配置维度为3的parallel for范围<br>具体功能：<br>将_range的维度设置为3；将(_range).nd_range[0]的下限、上限、步长、块大小分别设置为_col_begin、_col_end、_col_step、_col_blocksize;  将(_range).nd_range[1]的下限、上限、步长、块大小分别设置为_row_begin、_row_end、_row_step、_row_blocksize; 将(_range).nd_range[2]的下限、上限、步长、块大小分别设置为_page_begin、_page_end、_page_step、_page_blocksize|
-
 
 **返回值<a id="section114781591571"></a>**
 
@@ -1485,23 +1376,20 @@ kupl_reduce_args_t *rd_args);
 |args|void *|func函数需要传入的参数|输入|
 |rd_args|kupl_reduce_args_t *|规约参数，定义了总的规约操作数，具体规约操作的数据类型，规约操作类型，以及规约数据地址。|输入输出|
 
-
 **表 2** kupl_reduce_args_t的数据结构定义
 
-|参数名|类型|描述|
-|--|--|--|
-|num|int|规约操作的数量|
-|items|kupl_reduce_item_t *|指向具体规约操作定义的指针，详细定义请参见下方|
+|参数名|类型| 描述                          |
+|--|--|-----------------------------|
+|num|int| 规约操作的数量                     |
+|items|kupl_reduce_item_t *|指向具体规约操作定义的指针，详细定义请参见[表 3 kupl_reduce_item_t](#table_kupl_reduce_item_t)|
 
+**表 3** kupl_reduce_item_t的数据结构定义<a id="table_kupl_reduce_item_t"></a>
 
-**表 3** kupl_reduce_item_t的数据结构定义
-
-|参数名|类型|描述|
-|--|--|--|
-|buffer|void *|规约操作的数据地址|
-|type|kupl_datatype_t|规约操作的数据类型，包括：KUPL_DATATYPE_INT,KUPL_DATATYPE_FLOAT,KUPL_DATATYPE_DOUBLE,KUPL_DATATYPE_FLOAT_COMPLEX,KUPL_DATATYPE_DOUBLE_COMPLEX|
-|op|kupl_reduce_op_t|规约操作的操作类型，包括：KUPL_RD_ADD,KUPL_RD_SUB,KUPL_RD_MAX,KUPL_RD_MIN|
-
+|参数名|类型| 描述                                                                                                                                                   |
+|--|--|------------------------------------------------------------------------------------------------------------------------------------------------------|
+|buffer|void *| 规约操作的数据地址                                                                                                                                            |
+|type|kupl_datatype_t| 规约操作的数据类型，包括：<br>KUPL_DATATYPE_INT,<br>KUPL_DATATYPE_FLOAT,<br>KUPL_DATATYPE_DOUBLE,<br>KUPL_DATATYPE_FLOAT_COMPLEX,<br>KUPL_DATATYPE_DOUBLE_COMPLEX |
+|op|kupl_reduce_op_t| 规约操作的操作类型，包括：<br>KUPL_RD_ADD,<br>KUPL_RD_SUB,<br>KUPL_RD_MAX,<br>KUPL_RD_MIN                                                                          |
 
 **返回值<a id="section114781591571"></a>**
 
@@ -1606,32 +1494,6 @@ int main()
 
 #### 计算图编程函数<a id="ZH-CN_TOPIC_0000002111464745"></a>
 
-- **[概念说明](#ZH-CN_TOPIC_0000002076100314)**
-
-- **[kupl_graph_create](#ZH-CN_TOPIC_0000002076100318)**
-
-- **[kupl_graph_destroy](#ZH-CN_TOPIC_0000002111579725)**
-
-- **[kupl_graph_submit](#ZH-CN_TOPIC_0000002075945602)**
-
-- **[kupl::graph_submit(task)](#ZH-CN_TOPIC_0000002483082669)**
-
-- **[kupl::graph_submit(taskloop)](#ZH-CN_TOPIC_0000002450002788)**
-
-- **[kupl_graph_wait](#ZH-CN_TOPIC_0000002111464753)**
-
-- **[kupl_graph_test](#ZH-CN_TOPIC_0000002111504759)**
-
-- **[kupl_sgraph_create](#ZH-CN_TOPIC_0000002076100322)**
-
-- **[kupl_sgraph_destroy](#ZH-CN_TOPIC_0000002111579729)**
-
-- **[kupl_sgraph_add_node](#ZH-CN_TOPIC_0000002075945606)**
-
-- **[kupl::sgraph_add_node](#ZH-CN_TOPIC_0000002483122685)**
-
-- **[kupl_sgraph_add_dep](#ZH-CN_TOPIC_0000002111464757)**
-
 ##### 概念说明<a id="ZH-CN_TOPIC_0000002076100314"></a>
 
 使用计算图编程首先需要了解图相关的概念，其中graph，即动态图；task，即添加到动态图中的需要执行的任务；sgraph，即静态图；sgraph node，即静态图节点，通常一个静态图节点对应一个任务，静态图节点之间可以定义依赖关系。
@@ -1655,7 +1517,6 @@ kupl_graph_h kupl_graph_create(kupl_egroup_h egroup);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |egroup|kupl_egroup_h|该graph使用的executor的集合，可设置为KUPL_ALL_EXECUTORS，即使用全部可用的executors|输入|
-
 
 **返回值<a id="section13671114114537"></a>**
 
@@ -1702,7 +1563,6 @@ void kupl_graph_destroy(kupl_graph_h graph);
 |--|--|--|--|
 |graph|kupl_graph_h|需要销毁的kupl graph|输入|
 
-
 **示例<a id="section71171640446"></a>**
 
 ```cpp
@@ -1744,14 +1604,12 @@ int kupl_graph_submit(kupl_graph_h graph, kupl_task_info_t *info);
 |graph|kupl_graph_h|需要向其中添加task的kupl graph|输入|
 |info|kupl_task_info_t *|需要添加的task的信息，具体见下表|输入|
 
-
 **表 2** kupl_task_info_t 的数据结构
 
 |参数名|类型|描述|
 |--|--|--|
 |type|kupl_task_type_t|task 的具体类型，可以设置为：<ul><li>KUPL_TASK_TYPE_SINGLE：动态图 task</li><li>KUPL_TASK_TYPE_SGRAPH：静态图 task</li><li>KUPL_TASK_TYPE_TASKLOOP: taskloop</li></ul>|
 |desc|void *|task 类型所对应的描述，可以设置为：<ul><li>kupl_task_desc_t *：动态图 task 对应的描述，具体见下表</li><li>kupl_sgraph_task_desc_t *：静态图 task 对应的描述，具体见下表</li><li>kupl_taskloop_desc_t *: taskloop 对应的描述，具体见下表</li></ul>|
-
 
 **表 3** kupl_task_desc_t的数据结构
 
@@ -1766,14 +1624,12 @@ int kupl_graph_submit(kupl_graph_h graph, kupl_task_info_t *info);
 |dep_list|kupl_task_dep_t *|需要配置掩码KUPL_TASK_DESC_FIELD_DEP后才生效；动态图task中的depends 的列表，即任务传入的用于任务间依赖的参数列表|
 |flag|uint32_t|需要配置掩码KUPL_TASK_DESC_FIELD_FLAG后才生效；task任务的flag，可设置为KUPL_TASK_FLAG_IMM，表示直接执行task，不需要调度|
 
-
 **表 4** kupl_task_dep_t的数据结构
 
 |参数名|类型|描述|
 |--|--|--|
 |base_addr|const void *|dep参数的地址|
 |type|kupl_task_dep_type_t|dep的具体类型，可以设置为：<ul><li>KUPL_TASK_DEP_TYPE_IN：作为任务的输入参数</li><li>KUPL_TASK_DEP_TYPE_OUT：作为任务的输出参数</li><li>KUPL_TASK_DEP_TYPE_INOUT：作为任务的输入输出参数</li><li>KUPL_TASK_DEP_TYPE_ALL：该参数依赖之前的所有任务</li></ul>|
-
 
 **表 5** kupl_sgraph_task_desc_t的数据结构
 
@@ -1785,7 +1641,6 @@ int kupl_graph_submit(kupl_graph_h graph, kupl_task_info_t *info);
 |flag|uint32_t|需要配置掩码KUPL_SGRAPH_TASK_DESC_FIELD_FLAG后才能生效；静态图task的flag，可设置为KUPL_SGRAPH_TASK_FLAG_IMM，表示直接执行静态图任务，不需要调度|
 |field_mask|uint64_t|掩码，用于指定结构体中哪些值有效，不设置掩码情况下仅sgraph参数生效，其他需要设置掩码。具体可设置的掩码：<ul><li>KUPL_SGRAPH_TASK_DESC_FIELD_NAME：name生效</li><li>KUPL_SGRAPH_TASK_DESC_FIELD_PRIORITY：priority生效</li><li>KUPL_SGRAPH_TASK_DESC_FIELD_FLAG：flag生效</li></ul>|
 
-
 **表 6** kupl_taskloop_desc_t 的数据结构
 
 |参数名|类型|描述|
@@ -1795,7 +1650,6 @@ int kupl_graph_submit(kupl_graph_h graph, kupl_task_info_t *info);
 |args|void *|func 函数需要传入的参数|
 |range|kupl_nd_range_t *|taskloop 范围，详细使用方式见 kupl_parallel_for 章节|
 |egroup|kupl_egroup_h|执行 taskloop 任务的 egroup，即表示该任务可在指定的 egroup 中的 executor 执行器上执行|
-
 
 **返回值<a id="section131422442014"></a>**
 
@@ -1873,7 +1727,6 @@ int kupl::graph_submit(kupl_graph_h graph, kupl_task_desc_t *desc, const std::fu
 |desc|kupl_task_desc_t *|需要添加的动态图task的描述，具体见下表|输入|
 |func|std::function<void(void)>|task的函数，task任务需要执行的具体函数|输入|
 
-
 **表 2** kupl_task_desc_t的数据结构
 
 |参数名|类型|描述|
@@ -1884,7 +1737,6 @@ int kupl::graph_submit(kupl_graph_h graph, kupl_task_desc_t *desc, const std::fu
 |ndep|size_t|需要配置掩码KUPL_TASK_DESC_FIELD_DEP后才生效；动态图task中dep_list中的depends数量，即任务传入的用于任务间依赖的参数数量|
 |dep_list|kupl_task_dep_t *|需要配置掩码KUPL_TASK_DESC_FIELD_DEP后才生效；动态图task中的depends 的列表，即任务传入的用于任务间依赖的参数列表|
 |flag|uint32_t|需要配置掩码KUPL_TASK_DESC_FIELD_FLAG后才生效；task任务的flag，可设置为KUPL_TASK_FLAG_IMM，表示直接执行task，不需要调度|
-
 
 **表 3** kupl_task_dep_t的数据结构
 
@@ -1962,7 +1814,6 @@ int kupl::graph_submit(kupl_graph_h graph, kupl_taskloop_desc_t* desc, const std
 |desc|kupl_taskloop_desc_t *|需要添加的taskloop的描述，具体见下表|输入|
 |func|std::function<void(const kupl_nd_range_t *)>|taskloop的函数，taskloop任务需要执行的具体函数|输入|
 
-
 **表 2** kupl_taskloop_desc_t 的数据结构
 
 |参数名|类型|描述|
@@ -1970,7 +1821,6 @@ int kupl::graph_submit(kupl_graph_h graph, kupl_taskloop_desc_t* desc, const std
 |field_mask|uint64_t|结构体中有效字段的掩码，使用kupl_taskloop_desc_field中的位标识。此掩码中未指定的字段将被忽略。当前所有字段都为必填项。具体可设置的掩码：<ul><li>KUPL_TASKLOOP_DESC_FIELD_RANGE：range生效</li><li>KUPL_TASKLOOP_DESC_FIELD_EGROUP：egroup生效</li><li>KUPL_TASKLOOP_DESC_FIELD_DEFAULT：上述字段都生效</li></ul>|
 |range|kupl_nd_range_t *|taskloop 范围，详细使用方式见 kupl_parallel_for 章节|
 |egroup|kupl_egroup_h|执行 taskloop 任务的 egroup，即能在哪个 egroup 中的 executor 执行器上执行|
-
 
 **返回值<a id="section131422442014"></a>**
 
@@ -2038,7 +1888,6 @@ void kupl_graph_wait(kupl_graph_h graph);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |graph|kupl_graph_h|需要等待执行其中task的kupl graph|输入|
-
 
 **示例<a id="section514216136345"></a>**
 
@@ -2216,7 +2065,6 @@ void kupl_sgraph_destroy(kupl_sgraph_h sgraph);
 |--|--|--|--|
 |sgraph|kupl_sgraph_h|需要销毁的静态图|输入|
 
-
 **示例<a id="section20664350155220"></a>**
 
 ```cpp
@@ -2251,7 +2099,6 @@ kupl_sgraph_node_h kupl_sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_d
 |sgraph|kupl_sgraph_h|需要向其中添加sgraph node的静态图|输入/输出|
 |desc|kupl_sgraph_node_desc_t *|需要添加的sgraph node的描述，具体见下表|输入|
 
-
 **表 2** kupl_sgraph_node_desc_t的数据结构
 
 |参数名|类型|描述|
@@ -2263,7 +2110,6 @@ kupl_sgraph_node_h kupl_sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_d
 |priority|int|需要配置掩码KUPL_SGRAPH_NODE_DESC_FIELD_PRIORITY后才能生效；该节点的优先级，数值越大，优先级越高|
 |flag|uint32_t|需要配置掩码 KUPL_SGRAPH_NODE_DESC_FIELD_FLAG后才能生效；该节点的flag，可设置为 KUPL_SGRAPH_NODE_FLAG_IMM，表示提交后将直接执行该节点|
 |egroup|kupl_egroup_h|指定当前sgraph node的亲和性信息|
-
 
 **返回值<a id="section639171113914"></a>**
 
@@ -2335,7 +2181,6 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
 |desc|kupl_sgraph_node_desc_t *|需要添加的sgraph node的描述，具体见下表|输入|
 |func|std::function<void(void)>|sgraph node节点的函数，该节点提交执行后需要执行的具体函数|输入|
 
-
 **表 2** kupl_sgraph_node_desc_t的数据结构
 
 |参数名|类型|描述|
@@ -2345,7 +2190,6 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
 |priority|int|需要配置掩码KUPL_SGRAPH_NODE_DESC_FIELD_PRIORITY后才能生效；该节点的优先级，数值越大，优先级越高|
 |flag|uint32_t|需要配置掩码 KUPL_SGRAPH_NODE_DESC_FIELD_FLAG后才能生效；该节点的flag，可设置为 KUPL_SGRAPH_NODE_FLAG_IMM，表示提交后将直接执行该节点|
 |egroup|kupl_egroup_h|指定当前sgraph node的亲和性信息|
-
 
 **返回值<a id="section639171113914"></a>**
 
@@ -2412,7 +2256,6 @@ int kupl_sgraph_add_dep(kupl_sgraph_node_h precede, kupl_sgraph_node_h succeed);
 |--|--|--|--|
 |precede|kupl_sgraph_node_h|添加依赖关系的前继节点|输入|
 |succeed|kupl_sgraph_node_h|添加依赖关系的后继节点|输入|
-
 
 **返回值<a id="section1837937104215"></a>**
 
@@ -2481,40 +2324,6 @@ node2 task finished
 
 #### 多队列多流编程函数<a id="ZH-CN_TOPIC_0000002205175113"></a>
 
-- **[概念说明](#ZH-CN_TOPIC_0000002205140725)**
-
-- **[kupl_queue_create](#ZH-CN_TOPIC_0000002169894248)**
-
-- **[kupl_get_queue_priority_range](#ZH-CN_TOPIC_0000002473091789)**
-
-- **[kupl_queue_create_with_priority](#ZH-CN_TOPIC_0000002439611912)**
-
-- **[kupl_queue_destroy](#ZH-CN_TOPIC_0000002169734472)**
-
-- **[kupl_queue_wait](#ZH-CN_TOPIC_0000002205175117)**
-
-- **[kupl_queue_wait_event](#ZH-CN_TOPIC_0000002205140729)**
-
-- **[kupl_queue_submit](#ZH-CN_TOPIC_0000002169894252)**
-
-- **[kupl::queue_submit(item)](#ZH-CN_TOPIC_0000002449843180)**
-
-- **[kupl::queue_submit(kernel)](#ZH-CN_TOPIC_0000002300859105)**
-
-- **[kupl_event_create](#ZH-CN_TOPIC_0000002169734480)**
-
-- **[kupl_event_destroy](#ZH-CN_TOPIC_0000002205175121)**
-
-- **[kupl_event_record](#ZH-CN_TOPIC_0000002205140733)**
-
-- **[kupl_event_wait](#ZH-CN_TOPIC_0000002169894256)**
-
-- **[kupl_event_query](#ZH-CN_TOPIC_0000002169734484)**
-
-- **[kupl_queue_acquire](#ZH-CN_TOPIC_0000002574754479)**
-
-- **[kupl_queue_wait_all](#ZH-CN_TOPIC_0000002544074270)**
-
 ##### 概念说明<a id="ZH-CN_TOPIC_0000002205140725"></a>
 
 使用多队列多流编程首先需要了解队列和事件相关的概念，其中queue表示队列，event表示事件。事件可以理解为队列中的一个时间戳，算子可以通过kupl_queue_submit接口提交执行。KUPL还提供了对事件和队列分别进行同步的能力。
@@ -2569,7 +2378,6 @@ int kupl_get_queue_priority_range(int *least_priority, int *greatest_priority);
 |least_priority|int *|队列优先级的最小值|输出|
 |greatest_priority|int *|队列优先级的最大值|输出|
 
-
 **返回值<a id="section2449return"></a>**
 
 成功：返回 KUPL_OK
@@ -2615,7 +2423,6 @@ KUPL通过环境变量KUPL_ENABLE_PRIORITY来控制是否启用优先级。
 |--|--|--|--|
 |priority|int|队列优先级的值|输入|
 
-
 **返回值<a id="section1792714484116"></a>**
 
 成功：返回创建的 queue
@@ -2656,7 +2463,6 @@ void kupl_queue_destroy(kupl_queue_h queue);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |queue|kupl_queue_h|需要销毁的 queue 对象|输入|
-
 
 **返回值<a id="section1792714484116"></a>**
 
@@ -2757,7 +2563,6 @@ int kupl_queue_wait_event(kupl_queue_h queue, kupl_event_h event);
 |queue|kupl_queue_h|需要同步的 queue|输入|
 |event|kupl_event_h|需要同步的 event|输入|
 
-
 **返回值<a id="section1792714484116"></a>**
 
 成功：返回 KUPL_OK
@@ -2826,7 +2631,6 @@ int kupl_queue_submit(kupl_queue_h queue, kupl_queue_item_desc_t *desc);
 |queue|kupl_queue_h|执行 item 的 queue|输入|
 |desc|kupl_queue_item_desc_t|queue_item 的描述|输入|
 
-
 **表 2** kupl_queue_item_desc_t 的数据结构
 
 |参数名|类型|描述|
@@ -2837,7 +2641,6 @@ int kupl_queue_submit(kupl_queue_h queue, kupl_queue_item_desc_t *desc);
 |name|const char *|queue_item 的名字|
 |egroup|kupl_egroup_h|指定当前queue_item的亲和性信息|
 |args_size|size_t|需要拷贝的 args 参数大小|
-
 
 kupl_queue_item_func_t的定义
 
@@ -2977,7 +2780,6 @@ int kupl::queue_submit(kupl_queue_h queue, kupl_queue_kernel_desc_t *desc, const
 |desc|kupl_queue_kernel_desc_t|kernel 的描述|输入|
 |kernel|const std::function<void(const kupl_nd_range_t *)>|kernel 的内容，一般是 lambda 表达式|输入|
 
-
 **表 2** kupl_queue_kernel_desc_t 的数据结构
 
 |参数名|类型|描述|
@@ -2986,7 +2788,6 @@ int kupl::queue_submit(kupl_queue_h queue, kupl_queue_kernel_desc_t *desc, const
 |range|kupl_nd_range_t *|kernel 的 range 信息，必选|
 |egroup|kupl_egroup_h|kernel 可用的 executor 信息，必选|
 |name|const char *|kernel 的名字，可选|
-
 
 **返回值<a id="section1792714484116"></a>**
 
@@ -3134,7 +2935,6 @@ int kupl_event_record(kupl_event_h event, kupl_queue_h queue);
 |event|kupl_event_h|需要记录的 event 对象|输入|
 |queue|kupl_queue_h|承载记录的 queue 对象|输入|
 
-
 **返回值<a id="section1792714484116"></a>**
 
 成功：返回 KUPL_OK
@@ -3180,7 +2980,6 @@ int kupl_event_wait(kupl_event_h event);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |event|kupl_event_h|需要同步的 event|输入|
-
 
 **返回值<a id="section1792714484116"></a>**
 
@@ -3290,7 +3089,6 @@ kupl_queue_h kupl_queue_acquire(int index);
 |--|--|--|--|
 |index|int|队列的序号使用 KUPL_ASYNC_SYNC 表示同步队列|输入|
 
-
 **返回值<a id="section1792714484116"></a>**
 
 成功：返回 queue 句柄
@@ -3365,44 +3163,6 @@ int main()
 
 #### 内存管理函数<a id="ZH-CN_TOPIC_0000002111579733"></a>
 
-- **[概念说明](#ZH-CN_TOPIC_0000002075945610)**
-
-- **[kupl_malloc](#ZH-CN_TOPIC_0000002179819768)**
-
-- **[kupl_free](#ZH-CN_TOPIC_0000002179660040)**
-
-- **[kupl_mlock](#ZH-CN_TOPIC_0000002215140369)**
-
-- **[kupl_munlock](#ZH-CN_TOPIC_0000002215025961)**
-
-- **[kupl_memcpy](#ZH-CN_TOPIC_0000002111464765)**
-
-- **[kupl_memcpy2d](#ZH-CN_TOPIC_0000002076100334)**
-
-- **[kupl_memcpy_async](#ZH-CN_TOPIC_0000002179819772)**
-
-- **[kupl_memcpy2d_async](#ZH-CN_TOPIC_0000002179660044)**
-
-- **[kupl_hbw_malloc](#ZH-CN_TOPIC_0000002245344504)**
-
-- **[kupl_hbw_free](#ZH-CN_TOPIC_0000002280583357)**
-
-- **[kupl_hbw_verify](#ZH-CN_TOPIC_0000002245504336)**
-
-- **[kupl_hbw_check_available](#ZH-CN_TOPIC_0000002280463417)**
-
-- **[kupl_hbw_get_policy](#ZH-CN_TOPIC_0000002245344508)**
-
-- **[kupl_hbw_set_policy](#ZH-CN_TOPIC_0000002280583361)**
-
-- **[kupl_mem_copyin](#ZH-CN_TOPIC_0000002571065150)**
-
-- **[kupl_mem_copyout](#ZH-CN_TOPIC_0000002571224792)**
-
-- **[kupl_mem_query](#ZH-CN_TOPIC_0000002601904285)**
-
-- **[kupl_mem_is_present](#ZH-CN_TOPIC_0000002601744339)**
-
 ##### 概念说明<a id="ZH-CN_TOPIC_0000002075945610"></a>
 
 KUPL库提供了内存操作的相关函数，例如内存拷贝的相关函数kupl_memcpy、kupl_memcpy2d等。
@@ -3426,7 +3186,6 @@ void* kupl_malloc(kupl_mem_kind_t kind, size_t size);
 |kind|kupl_mem_kind_t|需要使用的内存分配策略|输入|
 |size|size_t|需要申请的内存大小|输入|
 
-
 **表 2** kupl_mem_kind_t的枚举数据结构定义
 
 |枚举值|描述|
@@ -3434,7 +3193,6 @@ void* kupl_malloc(kupl_mem_kind_t kind, size_t size);
 |KUPL_MEM_DEFAULT|使用系统默认的分配策略分配内存|
 |KUPL_MEM_LARGE_CAP|从最近的高容量内存节点上申请内存，如果分配失败，则分配返回nullptr并报错|
 |KUPL_MEM_HIGH_BW|从最近的高带宽内存节点上申请内存，如果分配失败，则分配返回nullptr并报错|
-
 
 **返回值<a id="section0985131317128"></a>**
 
@@ -3573,7 +3331,6 @@ int kupl_munlock(void *buffer, size_t count);
 |buffer|void*|需要取消锁定的内存指针|输入|
 |count|size_t|需要取消锁定的内存大小|输入|
 
-
 **返回值<a id="section0985131317128"></a>**
 
 - 成功：返回KUPL_OK
@@ -3634,7 +3391,6 @@ kupl memcpy共实现3种memcpy方法：单线程glibc memcpy方法、sdma memcpy
 |dst|void *|指向存储复制内容的目标内存位置的指针|输入/输出|
 |src|const void *|指向要复制的源内存位置的指针|输入|
 |count|size_t|需要复制的内存大小|输入|
-
 
 **返回值<a id="section83987161014"></a>**
 
@@ -3709,7 +3465,6 @@ kupl memcpy2d共实现3种memcpy方法：单线程glibc memcpy方法、sdma memc
 |width|size_t|需要拷贝的内存的宽|输入|
 |height|size_t|需要拷贝的内存的高|输入|
 
-
 **返回值<a id="section0985131317128"></a>**
 
 - 成功：返回KUPL_OK
@@ -3783,7 +3538,6 @@ kupl异步memcpy共实现3种memcpy方法：单线程glibc memcpy方法、sdma m
 |count|size_t|需要复制的内存大小|输入|
 |queue|kupl_queue_h|需要将memcpy任务提交到的队列|输入|
 |event|kupl_event_h|传递event任务的参数，用于后续同步|输入/输出|
-
 
 **返回值<a id="section83987161014"></a>**
 
@@ -3868,7 +3622,6 @@ kupl二维异步memcpy共实现3种memcpy方法：单线程glibc memcpy方法、
 |queue|kupl_queue_h|需要将二维memcpy任务提交到的队列|输入|
 |event|kupl_event_h|传递event任务的参数，用于后续同步|输入/输出|
 
-
 **返回值<a id="section83987161014"></a>**
 
 - 成功：返回KUPL_OK
@@ -3938,7 +3691,6 @@ void* kupl_hbw_malloc(size_t size);
 |--|--|--|--|
 |size|size_t|需要申请的内存大小|输入|
 
-
 **返回值<a id="section83987161014"></a>**
 
 - 成功：返回申请得到的内存指针
@@ -3984,7 +3736,6 @@ void kupl_hbw_free(void *ptr);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |ptr|void*|需要释放的OPM内存的指针|输入|
-
 
 **示例<a id="section139721521623"></a>**
 
@@ -4117,7 +3868,6 @@ kupl_hbw_policy_t kupl_hbw_get_policy();
 |--|--|
 |KUPL_HBW_POLICY_BIND|从最近的NUMA OPM Node上申请内存，如果OPM内存不足，则分配返回nullptr并报错|
 
-
 **示例<a id="section139721521623"></a>**
 
 ```cpp
@@ -4194,12 +3944,12 @@ int kupl_mem_copyin(void *ddr_addr, size_t size, kupl_mem_copyin_flag_t flag, ku
 
 **表 1** 参数定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|ddr_addr|void *|需要拷贝的 ddr 地址|输入|
-|size|size_t|需要拷贝的内存字节大小|输入|
-|flag|kupl_mem_copyin_flag_t|进行换入操作的类型，包括：<ul><li>KUPL_MEM_CREATE 如果ddr_addr 不是 present 状态则创建 ddr 至 hbw 的映射（此时状态变成 present），否则引用计数加一</li><li>KUPL_MEM_IN 如果ddr_addr 不是 present 状态则创建 ddr 至 hbw 的映射，并将 ddr 上的内容拷贝至 hbw（此时状态变成 present），否则引用计数加一</li><li>KUPL_MEM_PUSH 将 ddr 上的内容拷贝至 hbw</li></ul>|输入|
-|queue|kupl_queue_h|进行操作的队列|输入|
+|参数名|类型| 描述                                                                                                                                                                                                                                                                     |输入/输出|
+|--|--|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--|
+|ddr_addr|void *| 需要拷贝的 ddr 地址                                                                                                                                                                                                                                                           |输入|
+|size|size_t| 需要拷贝的内存字节大小                                                                                                                                                                                                                                                            |输入|
+|flag|kupl_mem_copyin_flag_t| 进行换入操作的类型，包括：<ul><li>KUPL_MEM_CREATE 如果ddr_addr 不是 present 状态则创建 ddr 至 hbw 的映射（此时状态变成 present），否则引用计数加一。</li><li>KUPL_MEM_IN 如果ddr_addr 不是 present 状态则创建 ddr 至 hbw 的映射，并将 ddr 上的内容拷贝至 hbw（此时状态变成 present），否则引用计数加一。</li><li>KUPL_MEM_PUSH 将 ddr 上的内容拷贝至 hbw。</li></ul> |输入|
+|queue|kupl_queue_h| 进行操作的队列                                                                                                                                                                                                                                                                |输入|
 
 
 **返回值<a id="section83987161014"></a>**
@@ -4264,13 +4014,12 @@ int kupl_mem_copyout(void *ddr_addr, size_t size, kupl_mem_copyout_flag_t flag, 
 
 **表 1** 参数定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|ddr_addr|void *|需要拷贝的 ddr 地址|输入|
-|size|size_t|需要拷贝的内存字节大小|输入|
-|flag|kupl_mem_copyout_flag_t|进行换入操作的类型，包括：<ul><li>KUPL_MEM_DELETE 如果ddr_addr 是 present 状态则引用计数减一，当引用计数归 0 则销毁 ddr 至 hbw 的映射（此时状态变成非 present）</li><li>KUPL_MEM_OUT 如果ddr_addr 是 present 状态则引用计数减一，当引用计数归 0 则将内存从 hbw 拷贝至 ddr，销毁 ddr 至 hbw 的映射（此时状态变成非 present）</li><li>KUPL_MEM_PULL 将 hbw上的内容拷贝至 ddr</li><li>KUPL_MEM_DELETE_FINALIZE 销毁映射</li><li>KUPL_MEM_OUT_FINALIZE 将内存从 hbw 拷贝至 ddr，并销毁映射</li></ul>|输入|
-|queue|kupl_queue_h|进行操作的队列|输入|
-
+|参数名|类型| 描述                                                                                                                                                                                                                                                                                                                                                                                |输入/输出|
+|--|--|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--|
+|ddr_addr|void *| 需要拷贝的 ddr 地址                                                                                                                                                                                                                                                                                                                                                                      |输入|
+|size|size_t| 需要拷贝的内存字节大小                                                                                                                                                                                                                                                                                                                                                                       |输入|
+|flag|kupl_mem_copyout_flag_t| 进行换入操作的类型，包括：<ul><li>KUPL_MEM_DELETE 如果ddr_addr 是 present 状态则引用计数减一，当引用计数归 0 则销毁 ddr 至 hbw 的映射（此时状态变成非 present）。</li><li>KUPL_MEM_OUT 如果ddr_addr 是 present 状态则引用计数减一，当引用计数归 0 则将内存从 hbw 拷贝至 ddr，销毁 ddr 至 hbw 的映射（此时状态变成非 present）。</li><li>KUPL_MEM_PULL 将 hbw上的内容拷贝至 ddr。</li><li>KUPL_MEM_DELETE_FINALIZE 销毁映射。</li><li>KUPL_MEM_OUT_FINALIZE 将内存从 hbw 拷贝至 ddr，并销毁映射。</li></ul> |输入|
+|queue|kupl_queue_h| 进行操作的队列                                                                                                                                                                                                                                                                                                                                                                           |输入|
 
 **返回值<a id="section83987161014"></a>**
 
@@ -4338,7 +4087,6 @@ void *kupl_mem_query(void *ddr_addr);
 |--|--|--|--|
 |ddr_addr|void *|需要查询的 ddr 地址|输入|
 
-
 **返回值<a id="section83987161014"></a>**
 
 - 成功：返回 hbw 的地址
@@ -4405,7 +4153,6 @@ bool kupl_mem_is_present(void *ddr_addr);
 |--|--|--|--|
 |ddr_addr|void *|需要查询的 ddr 地址|输入|
 
-
 **返回值<a id="section83987161014"></a>**
 
 - 成功：返回 true
@@ -4458,46 +4205,6 @@ a: 2
 
 #### 共享内存通信函数<a id="ZH-CN_TOPIC_0000002111579741"></a>
 
-- **[概念说明](#ZH-CN_TOPIC_0000002075945618)**
-
-- **[kupl_shm_comm_create](#ZH-CN_TOPIC_0000002111464769)**
-
-- **[kupl_shm_comm_destroy](#ZH-CN_TOPIC_0000002076100338)**
-
-- **[kupl_shm_comm_rank](#ZH-CN_TOPIC_0000002111579745)**
-
-- **[kupl_shm_comm_size](#ZH-CN_TOPIC_0000002075945622)**
-
-- **[kupl_shm_win_alloc](#ZH-CN_TOPIC_0000002111464773)**
-
-- **[kupl_shm_win_query](#ZH-CN_TOPIC_0000002076100342)**
-
-- **[kupl_shm_win_free](#ZH-CN_TOPIC_0000002111579749)**
-
-- **[kupl_shm_attach](#ZH-CN_TOPIC_0000002544210465)**
-
-- **[kupl_shm_detach](#ZH-CN_TOPIC_0000002544090475)**
-
-- **[kupl_shm_fence](#ZH-CN_TOPIC_0000002075945626)**
-
-- **[kupl_shm_peer_fence](#ZH-CN_TOPIC_0000002111464777)**
-
-- **[kupl_shm_allreduce_init](#ZH-CN_TOPIC_0000002076100346)**
-
-- **[kupl_shm_bcast_init](#ZH-CN_TOPIC_0000002159103496)**
-
-- **[kupl_shm_alltoall_init](#ZH-CN_TOPIC_0000002194430285)**
-
-- **[kupl_shm_request_start](#ZH-CN_TOPIC_0000002111579753)**
-
-- **[kupl_shm_request_wait](#ZH-CN_TOPIC_0000002075945630)**
-
-- **[kupl_shm_request_free](#ZH-CN_TOPIC_0000002111464781)**
-
-- **[kupl_shm_allreduce_batch_init](#ZH-CN_TOPIC_0000002076100350)**
-
-- **[kupl_shm_info_set](#ZH-CN_TOPIC_0000002208678197)**
-
 ##### 概念说明<a id="ZH-CN_TOPIC_0000002075945618"></a>
 
 KUPL提供了共享内存底层通信接口，以及基于这些接口的集合通信函数实现。
@@ -4523,14 +4230,12 @@ int kupl_shm_comm_create(int size, int rank, int pid, kupl_shm_oob_cb_h oob_cbs,
 |group|void *|带外函数指针依赖的参数|输入|
 |comm|kupl_shm_comm_h|需要创建的kupl通信域|输出|
 
-
 **表 2** shm带外函数的结构体定义<a id="table_shm_oob_cb"></a>
 
 |参数名|类型|描述|
 |--|--|--|
 |oob_allgather|int (*kupl_shm_oob_allgather_cb_t)(const void*, void*, int, void*, kupl_shm_datatype_t)|带外allgather函数指针，用于kupl_comm创建时进程相关信息的收集|
 |oob_barrier|int (*kupl_shm_oob_barrier_cb_t)(void *)|带外barrier函数指针，确保kupl_comm创建的正确性|
-
 
 **返回值<a id="section06771947112116"></a>**
 
@@ -4610,7 +4315,6 @@ int kupl_shm_comm_destroy(kupl_shm_comm_h comm);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |comm|kupl_shm_comm_h|需要清理的kupl通信域|输入|
-
 
 **返回值<a id="section162261851162316"></a>**
 
@@ -4778,7 +4482,6 @@ int kupl_shm_comm_size(kupl_shm_comm_h comm, int *size);
 |comm|kupl_shm_comm_h|kupl通信域|输入|
 |size|int *|需要获取的kupl通信域大小|输出|
 
-
 **返回值<a id="section830552192613"></a>**
 
 - 成功：返回KUPL_OK
@@ -4879,7 +4582,6 @@ KUPL_SHM_ON_PACKAGE，默认值为n，代表不启用高带宽内存分配；y�
 |comm|kupl_shm_comm_h|kupl通信域|输入|
 |baseptr|void **|进程共享内存块的首地址|输出|
 |win|kupl_shm_win_h *|需要创建的window对象|输出|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -5263,7 +4965,6 @@ void* kupl_shm_attach(struct kupl_shm_addr_t addr, size_t size);
 |addr|struct kupl_shm_addr_t|需要映射的内存信息|输入|
 |size|size_t|需要映射的内存大小|输入|
 
-
 **表 2** 映射内存信息结构体kupl_shm_addr_t定义
 
 |参数名|类型|描述|输入/输出|
@@ -5271,7 +4972,6 @@ void* kupl_shm_attach(struct kupl_shm_addr_t addr, size_t size);
 |src_addr|void*|需要映射的内存的虚拟地址|输入|
 |src_pid|int|需要映射的内存所在的进程的进程号|输入|
 |dst_pid|int|本进程的进程号|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -5401,7 +5101,6 @@ int kupl_shm_detach(void *ptr)
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |ptr|void*|需要解除映射并释放的内存指针|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -5543,7 +5242,6 @@ int kupl_shm_fence(kupl_shm_win_h win);
 |--|--|--|--|
 |win|kupl_shm_win_h|需要同步的window对象|输入|
 
-
 **返回值<a id="section830552192613"></a>**
 
 - 成功：返回KUPL_OK
@@ -5643,7 +5341,6 @@ int kupl_shm_peer_fence(kupl_shm_win_h win, int remote_rank);
 |--|--|--|--|
 |win|kupl_shm_win_h|需要同步的window对象|输入|
 |remote_rank|int|需要同步的对端进程号|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -5759,16 +5456,15 @@ allreduce 可以使用环境变量指定算法。
 
 **表 1** 参数定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|sendbuf|const void *|需要的send buffer|输入|
-|recvbuf|void *|需要的recv buffer|输入|
-|count|int|需要的send count|输入|
-|datatype|kupl_shm_datatype_t|需要的数据类型，可设置为KUPL_SHM_DATATYPE_CHAR, KUPL_SHM_DATATYPE_INT, KUPL_SHM_DATATYPE_LONG, KUPL_SHM_DATATYPE_FLOAT, KUPL_SHM_DATATYPE_DOUBLE|输入|
-|op|kupl_shm_reduce_op_t|需要的归约操作，可设置为KUPL_SHM_REDUCE_OP_SUM|输入|
-|comm|kupl_shm_comm_h|需要的kupl comm|输入|
-|request|kupl_shm_request_t *|生成的持久化request|输出|
-
+|参数名|类型| 描述                                                                                                                                                        |输入/输出|
+|--|--|-----------------------------------------------------------------------------------------------------------------------------------------------------------|--|
+|sendbuf|const void *| 需要的send buffer                                                                                                                                            |输入|
+|recvbuf|void *| 需要的recv buffer                                                                                                                                            |输入|
+|count|int| 需要的send count                                                                                                                                             |输入|
+|datatype|kupl_shm_datatype_t| 需要的数据类型，可设置为：<br>KUPL_SHM_DATATYPE_CHAR, <br>KUPL_SHM_DATATYPE_INT, <br>KUPL_SHM_DATATYPE_LONG, <br>KUPL_SHM_DATATYPE_FLOAT, <br>KUPL_SHM_DATATYPE_DOUBLE |输入|
+|op|kupl_shm_reduce_op_t| 需要的归约操作，可设置为KUPL_SHM_REDUCE_OP_SUM                                                                                                                        |输入|
+|comm|kupl_shm_comm_h| 需要的kupl comm                                                                                                                                              |输入|
+|request|kupl_shm_request_t *| 生成的持久化request                                                                                                                                             |输出|
 
 **返回值<a id="section830552192613"></a>**
 
@@ -5929,15 +5625,14 @@ bcast 可以使用环境变量指定算法。
 
 **表 1** 参数定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|buffer|void *|需要的buffer|输入|
-|count|int|操作的元素个数|输入|
-|datatype|kupl_shm_datatype_t|需要的数据类型，可设置为KUPL_SHM_DATATYPE_CHAR, KUPL_SHM_DATATYPE_INT, KUPL_SHM_DATATYPE_LONG, KUPL_SHM_DATATYPE_FLOAT, KUPL_SHM_DATATYPE_DOUBLE|输入|
-|root|int|广播操作的根进程rank号|输入|
-|comm|kupl_shm_comm_h|需要的kupl comm|输入|
-|request|kupl_shm_request_t *|生成的持久化request|输出|
-
+|参数名|类型| 描述                                                                                                                                                        |输入/输出|
+|--|--|-----------------------------------------------------------------------------------------------------------------------------------------------------------|--|
+|buffer|void *| 需要的buffer                                                                                                                                                 |输入|
+|count|int| 操作的元素个数                                                                                                                                                   |输入|
+|datatype|kupl_shm_datatype_t| 需要的数据类型，可设置为：<br>KUPL_SHM_DATATYPE_CHAR, <br>KUPL_SHM_DATATYPE_INT, <br>KUPL_SHM_DATATYPE_LONG, <br>KUPL_SHM_DATATYPE_FLOAT, <br>KUPL_SHM_DATATYPE_DOUBLE |输入|
+|root|int| 广播操作的根进程rank号                                                                                                                                             |输入|
+|comm|kupl_shm_comm_h| 需要的kupl comm                                                                                                                                              |输入|
+|request|kupl_shm_request_t *| 生成的持久化request                                                                                                                                             |输出|
 
 **返回值<a id="section830552192613"></a>**
 
@@ -6082,17 +5777,16 @@ alltoall 可以使用环境变量指定算法。
 
 **表 1** 参数定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|sendbuf|const void *|需要的发送buffer|输入|
-|sendcount|int|需要发送的元素个数|输入|
-|sendtype|kupl_shm_datatype_t|需要的发送数据类型，可设置为KUPL_SHM_DATATYPE_CHAR, KUPL_SHM_DATATYPE_INT, KUPL_SHM_DATATYPE_LONG, KUPL_SHM_DATATYPE_FLOAT, KUPL_SHM_DATATYPE_DOUBLE|输入|
-|recvbuf|void *|需要的接收buffer|输入|
-|recvcount|int|需要接收的元素个数|输入|
-|recvtype|kupl_shm_datatype_t|需要的接收数据类型，可设置为KUPL_SHM_DATATYPE_CHAR, KUPL_SHM_DATATYPE_INT, KUPL_SHM_DATATYPE_LONG, KUPL_SHM_DATATYPE_FLOAT, KUPL_SHM_DATATYPE_DOUBLE|输入|
-|comm|kupl_shm_comm_h|需要的kupl comm|输入|
-|request|kupl_shm_request_t *|生成的持久化request|输出|
-
+|参数名|类型| 描述                                                                                                                                                          |输入/输出|
+|--|--|-------------------------------------------------------------------------------------------------------------------------------------------------------------|--|
+|sendbuf|const void *| 需要的发送buffer                                                                                                                                                 |输入|
+|sendcount|int| 需要发送的元素个数                                                                                                                                                   |输入|
+|sendtype|kupl_shm_datatype_t| 需要的发送数据类型，可设置为：<br>KUPL_SHM_DATATYPE_CHAR, <br>KUPL_SHM_DATATYPE_INT, <br>KUPL_SHM_DATATYPE_LONG, <br>KUPL_SHM_DATATYPE_FLOAT, <br>KUPL_SHM_DATATYPE_DOUBLE |输入|
+|recvbuf|void *| 需要的接收buffer                                                                                                                                                 |输入|
+|recvcount|int| 需要接收的元素个数                                                                                                                                                   |输入|
+|recvtype|kupl_shm_datatype_t| 需要的接收数据类型，可设置为：<br>KUPL_SHM_DATATYPE_CHAR, <br>KUPL_SHM_DATATYPE_INT, <br>KUPL_SHM_DATATYPE_LONG, <br>KUPL_SHM_DATATYPE_FLOAT, <br>KUPL_SHM_DATATYPE_DOUBLE  |输入|
+|comm|kupl_shm_comm_h| 需要的kupl comm                                                                                                                                                |输入|
+|request|kupl_shm_request_t *| 生成的持久化request                                                                                                                                               |输出|
 
 **返回值<a id="section830552192613"></a>**
 
@@ -6243,7 +5937,6 @@ int kupl_shm_request_start(kupl_shm_request_h request);
 |--|--|--|--|
 |request|kupl_shm_request_h|需要执行集合通信操作的request|输入|
 
-
 **返回值<a id="section830552192613"></a>**
 
 - 成功：返回KUPL_OK
@@ -6392,7 +6085,6 @@ int kupl_shm_request_wait(kupl_shm_request_h request);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |request|kupl_shm_request_h|需要阻塞等待完成的request|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -6543,7 +6235,6 @@ int kupl_shm_request_free(kupl_shm_request_h request);
 |--|--|--|--|
 |request|kupl_shm_request_h|需要清理的request|输入|
 
-
 **返回值<a id="section830552192613"></a>**
 
 - 成功：返回KUPL_OK
@@ -6689,17 +6380,16 @@ int kupl_shm_allreduce_batch_init(void **sendbuf, void **recvbuf, int *count, ku
 
 **表 1** 参数定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|sendbuf|const void **|需要的send buffer数组|输入|
-|recvbuf|void **|需要的recv buffer数组|输入|
-|count|int *|需要的send count数组|输入|
-|datatype|kupl_shm_datatype_t *|需要的数据类型数组，可设置为KUPL_SHM_DATATYPE_CHAR, KUPL_SHM_DATATYPE_INT, KUPL_SHM_DATATYPE_LONG, KUPL_SHM_DATATYPE_FLOAT, KUPL_SHM_DATATYPE_DOUBLE|输入|
-|op|kupl_shm_reduce_op_t *|需要的归约操作数组，可设置为KUPL_SHM_REDUCE_OP_MAX, KUPL_SHM_REDUCE_OP_MIN, KUPL_SHM_REDUCE_OP_SUM|输入|
-|comm|kupl_shm_comm_h|需要的kupl comm|输入|
-|request|kupl_shm_request_t *|生成的持久化request数组|输出|
-|request_num|kupl_shm_request_h *|需要批量生成request的数量|输入|
-
+|参数名|类型| 描述                                                                                                                                                          |输入/输出|
+|--|--|-------------------------------------------------------------------------------------------------------------------------------------------------------------|--|
+|sendbuf|const void **| 需要的send buffer数组                                                                                                                                            |输入|
+|recvbuf|void **| 需要的recv buffer数组                                                                                                                                            |输入|
+|count|int *| 需要的send count数组                                                                                                                                             |输入|
+|datatype|kupl_shm_datatype_t *| 需要的数据类型数组，可设置为：<br>KUPL_SHM_DATATYPE_CHAR, <br>KUPL_SHM_DATATYPE_INT, <br>KUPL_SHM_DATATYPE_LONG, <br>KUPL_SHM_DATATYPE_FLOAT, <br>KUPL_SHM_DATATYPE_DOUBLE |输入|
+|op|kupl_shm_reduce_op_t *| 需要的归约操作数组，可设置为：<br>KUPL_SHM_REDUCE_OP_MAX, <br>KUPL_SHM_REDUCE_OP_MIN, <br>KUPL_SHM_REDUCE_OP_SUM                                                            |输入|
+|comm|kupl_shm_comm_h| 需要的kupl comm                                                                                                                                                |输入|
+|request|kupl_shm_request_t *| 生成的持久化request数组                                                                                                                                             |输出|
+|request_num|kupl_shm_request_h *| 需要批量生成request的数量                                                                                                                                            |输入|
 
 **返回值<a id="section830552192613"></a>**
 
@@ -6847,7 +6537,6 @@ int kupl_shm_info_set(kupl_info_flag_t info_flag, uint32_t value);
 |info_flag|kupl_info_flag_t|参数的类型，KUPL_SHM_INFO_IS_CONTIG|输入|
 |value|uint32_t|参数的值，<ul><li>0：多进程申请非连续的共享内存</li><li>1：多进程申请连续的共享内存</li></ul>|输入|
 
-
 **返回值<a id="section830552192613"></a>**
 
 - 成功：返回KUPL_OK
@@ -6915,44 +6604,6 @@ int main(int argc, char *argv[])
 
 #### 矩阵编程接口函数<a id="ZH-CN_TOPIC_0000002200346694"></a>
 
-- **[概念说明](#ZH-CN_TOPIC_0000002235267117)**
-
-- **[Tensor](#ZH-CN_TOPIC_0000002619449213)**
-
-- **[make_coord](#ZH-CN_TOPIC_0000002235386969)**
-
-- **[make_shape](#ZH-CN_TOPIC_0000002589127120)**
-
-- **[make_stride](#ZH-CN_TOPIC_0000002200186886)**
-
-- **[make_layout](#ZH-CN_TOPIC_0000002200346698)**
-
-- **[make_tensor](#ZH-CN_TOPIC_0000002235267121)**
-
-- **[make_tiled_mma](#ZH-CN_TOPIC_0000002235386973)**
-
-- **[make_tiled_copy](#ZH-CN_TOPIC_0000002423842636)**
-
-- **[mma](#ZH-CN_TOPIC_0000002200346702)**
-
-- **[copy(Trans)](#ZH-CN_TOPIC_0000002457521233)**
-
-- **[copy(Prefetch)](#ZH-CN_TOPIC_0000002518739270)**
-
-- **[copy(Store)](#ZH-CN_TOPIC_0000002200186890)**
-
-- **[copy(Vector)](#ZH-CN_TOPIC_0000002735593684)**
-
-- **[copy(StoreNT)](#ZH-CN_TOPIC_0000002735593694)**
-
-- **[exp2f](#ZH-CN_TOPIC_0000002738208418)**
-
-- **[min](#ZH-CN_TOPIC_0000002738208428)**
-
-- **[max](#ZH-CN_TOPIC_0000002738208438)**
-
-- **[cvt](#ZH-CN_TOPIC_0000002738208448)**
-
 ##### 概念说明<a id="ZH-CN_TOPIC_0000002235267117"></a>
 
 KUPL矩阵编程模块对外提供了Tensor概念及基于Tensor对象的一系列操作行为，从而便于用户在鲲鹏硬件平台上快速使能发挥Matrix computation能力加速矩阵乘相关算子。具体操作行为包含针对Tensor对象的取下标、相加、标量乘等operator操作，除此之外还有基于Tensor对象的KUPL MMA和Copy操作，其中MMA实现了D=A*B+C形式的矩阵乘kernel能力，Copy实现了不同内存空间排布的矩阵之间快速转置或者预取的能力。针对一维寄存器类型Tensor（VectorEngine），KUPL还提供了标量广播赋值、逐元素算术运算（加、减、乘、除）、min/max取值以及精度转换（cvt）等操作能力，便于用户在一维寄存器张量上快速实现element-wise计算。
@@ -6987,11 +6638,10 @@ class Tensor;
 
 **表 1** 类成员变量定义
 
-|成员变量名|成员变量类型|描述|
-|--|--|--|
-|engine_|Engine|存储用户矩阵对象的原始内存空间，从而供矩阵编程模块后续操作感知；|
-|layout_|Layout|描述用户矩阵对象的内存排布信息，从而确保矩阵编程模块后续操作的正确性。|
-
+|成员变量名|成员变量类型| 描述                                  |
+|--|--|-------------------------------------|
+|engine_|Engine| 存储用户矩阵对象的原始内存空间，从而供矩阵编程模块后续操作感知。    |
+|layout_|Layout| 描述用户矩阵对象的内存排布信息，从而确保矩阵编程模块后续操作的正确性。 |
 
 **类成员函数<a id="section34151935162517"></a>**
 
@@ -6999,65 +6649,59 @@ class Tensor;
 
 **表 2** 类成员函数Tensor()输入输出定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|coord|Coord|表示需要获取的具体坐标；当输入Coord类型中带有Underscore类型时表示Tensor切片能力|输入|
-|value/tensor|dtype/Tensor|Tensor对象取下标及切片能力的返回值信息，当坐标具体到特定点时返回具体坐标的元素值，当输入Coord类型中带有Underscore类型时返回Tensor切片后的子Tensor对象|输出|
-
+|参数名|类型| 描述                                                                                           |输入/输出|
+|--|--|----------------------------------------------------------------------------------------------|--|
+|coord|Coord| 表示需要获取的具体坐标；当输入Coord类型中带有Underscore类型时表示Tensor切片能力。                                          |输入|
+|value/tensor|dtype/Tensor| Tensor对象取下标及切片能力的返回值信息，当坐标具体到特定点时返回具体坐标的元素值，当输入Coord类型中带有Underscore类型时返回Tensor切片后的子Tensor对象。 |输出|
 
 二、Tensor对象逐元素相加能力：TensorC = TensorA + TensorB
 
 **表 3** 类成员函数Tensor operator+输入输出定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|tensorA|Tensor|Tensor逐元素相加操作的A矩阵|输入|
-|tensorB|Tensor|Tensor逐元素相加操作的B矩阵|输入|
-|tensorC|Tensor|Tensor逐元素相加操作的结果输出C矩阵，其中A/B/C矩阵拥有相同的Layout排布|输出|
-
+|参数名|类型| 描述                                           |输入/输出|
+|--|--|----------------------------------------------|--|
+|tensorA|Tensor| Tensor逐元素相加操作的A矩阵。                           |输入|
+|tensorB|Tensor| Tensor逐元素相加操作的B矩阵。                           |输入|
+|tensorC|Tensor| Tensor逐元素相加操作的结果输出C矩阵，其中A/B/C矩阵拥有相同的Layout排布。 |输出|
 
 三、Tensor对象标量乘能力：TensorC = A * TensorB / TensorC = TensorB * A
 
 **表 4** 类成员函数Tensor operator*输入输出定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|A|dtype|Tensor标量乘操作的标量元素|输入|
-|tensorB|Tensor|Tensor标量乘操作的被乘矩阵|输入|
-|tensorC|Tensor|Tensor标量乘操作的相乘结果输出C矩阵，其中B/C矩阵拥有相同的Layout排布|输出|
-
+|参数名|类型| 描述                                          |输入/输出|
+|--|--|---------------------------------------------|--|
+|A|dtype| Tensor标量乘操作的标量元素。                           |输入|
+|tensorB|Tensor| Tensor标量乘操作的被乘矩阵。                           |输入|
+|tensorC|Tensor| Tensor标量乘操作的相乘结果输出C矩阵，其中B/C矩阵拥有相同的Layout排布。 |输出|
 
 四、一维寄存器Tensor对象标量广播赋值能力：tensor = A
 
 **表 5**  类成员函数Tensor operator=输入输出定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|A|dtype|需要广播赋值给当前一维寄存器Tensor的标量元素，当前支持float与bfloat16精度|输入|
-|tensor|Tensor|赋值结果输出，即一维寄存器Tensor中所有元素均被设置为标量A|输出|
-
+|参数名|类型| 描述                                              |输入/输出|
+|--|--|-------------------------------------------------|--|
+|A|dtype| 需要广播赋值给当前一维寄存器Tensor的标量元素，当前支持float与bfloat16精度。 |输入|
+|tensor|Tensor| 赋值结果输出，即一维寄存器Tensor中所有元素均被设置为标量A。               |输出|
 
 五、一维寄存器Tensor对象逐元素算术运算能力：tensorC = tensorA + tensorB（减法、乘法、除法运算同理）
 
 **表 6**  类成员函数Tensor operator+输入输出定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|tensorA|Tensor|逐元素算术运算的左操作数一维寄存器Tensor，当前仅支持float精度|输入|
-|tensorB|Tensor|逐元素算术运算的右操作数一维寄存器Tensor|输入|
-|tensorC|Tensor|逐元素算术运算的结果输出Tensor|输出|
-
+|参数名|类型| 描述                                    |输入/输出|
+|--|--|---------------------------------------|--|
+|tensorA|Tensor| 逐元素算术运算的左操作数一维寄存器Tensor，当前仅支持float精度。 |输入|
+|tensorB|Tensor| 逐元素算术运算的右操作数一维寄存器Tensor。              |输入|
+|tensorC|Tensor| 逐元素算术运算的结果输出Tensor。                   |输出|
 
 六、一维寄存器Tensor对象与标量算术运算能力：tensorC = tensorA + A（减法、乘法、除法运算同理）
 
 **表 7**  类成员函数Tensor operator+输入输出定义
 
-|参数名|类型|描述|输入/输出|
-|--|--|--|--|
-|tensorA|Tensor|与标量进行算术运算的一维寄存器Tensor，当前仅支持float精度|输入|
-|A|dtype|与一维寄存器Tensor进行算术运算的标量元素|输入|
-|tensorC|Tensor|算术运算的结果输出Tensor|输出|
-
+|参数名|类型| 描述                                  |输入/输出|
+|--|--|-------------------------------------|--|
+|tensorA|Tensor| 与标量进行算术运算的一维寄存器Tensor，当前仅支持float精度。 |输入|
+|A|dtype| 与一维寄存器Tensor进行算术运算的标量元素。            |输入|
+|tensorC|Tensor| 算术运算的结果输出Tensor。                    |输出|
 
 **示例1<a id="section161681327132611"></a>**
 
@@ -7172,7 +6816,6 @@ Coord<Args...> make_coord(Args ... args);
 |--|--|--|--|
 |args...|Args...，支持任意Int<>、Underscore或int类型对象及任意Coord<>类型对象作为输入。|用于定义矩阵下标。对于非峰形矩阵只需输入Int<>、Underscore或int类型对象，其中Int<>和Underscore类型变量表示编译期可确认变量，Underscore具体表示该维度所有下标；int类型变量表示运行期可确定变量。对于峰形矩阵需要输入Shape<>类型对象进行嵌套描述。|输入|
 
-
 **返回值<a id="section06771947112116"></a>**
 
 返回Coord<Args...>对象。
@@ -7229,7 +6872,6 @@ Shape<Args...> make_shape(Args ... args);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |args...|Args...，支持任意Int<>类型对象及任意Shape<>类型对象作为输入。|用于定义矩阵形状或计算尺寸。对于非峰形矩阵只需输入Int<>类型对象，对于峰形矩阵需要输入Shape<>类型对象进行嵌套描述。|输入|
-
 
 **返回值<a id="section06771947112116"></a>**
 
@@ -7302,7 +6944,6 @@ Stride<Args...> make_stride(Args ... args);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |args...|Args...，支持任意Int<>类型对象及任意Stride<>类型对象作为输入。|用于定义矩阵行/列方向元素跨度。对于非峰形矩阵只需输入Int<>类型对象，对于峰形矩阵需要输入Stride<>类型对象进行嵌套描述。|输入|
-
 
 **返回值<a id="section162261851162316"></a>**
 
@@ -7377,7 +7018,6 @@ Layout<Shape, Stride> make_layout(Shape shape, Stride stride);
 |Shape|typename|矩阵形状类型|
 |Stride|typename|矩阵元素跨度类型|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2** 参数定义
@@ -7386,7 +7026,6 @@ Layout<Shape, Stride> make_layout(Shape shape, Stride stride);
 |--|--|--|--|
 |shape|Shape|矩阵形状|输入|
 |stride|Stride|矩阵元素跨度|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -7594,7 +7233,6 @@ TiledMma<MmaAtom, Shape> make_tiled_mma(MmaAtom mma_atom, Shape atom_shape);
 |MmaAtom|typename|mma原子策略类型。|
 |Shape|typename|形状类型。|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2** 参数定义
@@ -7603,7 +7241,6 @@ TiledMma<MmaAtom, Shape> make_tiled_mma(MmaAtom mma_atom, Shape atom_shape);
 |--|--|--|--|
 |mma_atom|MmaAtom，Ops<枚举mma_atom_t>|mma原子策略，当前mma_atom_t可设置为：<ul><li>KP36_32x16x1_F64F64F64：表示计算尺寸为32 * 16 * 1，其中A矩阵为列主序、计算步长为Stride<1, 32>，B矩阵为行主序、计算步长为Stride<16, 1>，C矩阵为行主序、计算步长为Stride<16, 1>，计算精度为float64 * float64 = float64的mma原子行为</li><li>KP36_32x16x512_F64F64F64：表示计算尺寸为32 * 16 * 512，其中A矩阵为列主序、计算步长为Stride<1, 32>，B矩阵为行主序、计算步长为Stride<16, 1>，C矩阵为行主序、计算步长为Stride<16, 1>，计算精度为float64 * float64 = float64的mma原子行为</li><li>KP36_16x64x2_BF16BF16F32：表示计算尺寸为16 * 64 * 2，其中A矩阵为ZZ峰形、计算步长为Stride<2, Stride<1, 32>>，B矩阵为NN峰形、计算步长为Stride<Stride<1, 128>, 2>，C矩阵为行主序、计算步长为Stride<64, 1>，计算精度为bfloat16 * bfloat16 = float32的mma原子行为</li><li>KP36_16x64x1_BF16BF16F32：表示计算尺寸为16 * 64 * 1，其中A矩阵为列主序、计算步长为Stride<1, 16>，B矩阵为行主序、计算步长为Stride<64, 1>，C矩阵为行主序、计算步长为Stride<64, 1>，计算精度为bfloat16 * bfloat16 = float32的mma原子行为</li><li>KP36_16x64x4_INT8INT8INT32：表示计算尺寸为16 * 64 * 4，其中A矩阵为ZZ峰形、计算步长为Stride<4, Stride<1, 64>>，B矩阵为NN峰形、计算步长为Stride<Stride<1, 256>, 4>，C矩阵为行主序、计算步长为Stride<64, 1>，计算精度为int8 * int8 = int32的mma原子行为</li><li>KP36_32x32x4_INT8INT8INT32：表示计算尺寸为32 * 32 * 4，其中A矩阵为ZZ峰形、计算步长为Stride<4, Stride<1, 128>>，B矩阵为NN峰形、计算步长为Stride<Stride<1, 128>, 4>，C矩阵为行主序、计算步长为Stride<32, 1>，计算精度为int8 * int8 = int32的mma原子行为</li></ul>|输入|
 |atom_shape|Shape|原子策略在各维度执行次数，包含m、n和k三个数值。|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -7680,7 +7317,6 @@ TiledCopy<CopyAtom, Shape> make_tiled_copy( CopyAtom copy_atom, Shape atom_shape
 |CopyAtom|typename|copy原子策略类型。|
 |Shape|typename|形状类型。|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2** 参数定义
@@ -7689,7 +7325,6 @@ TiledCopy<CopyAtom, Shape> make_tiled_copy( CopyAtom copy_atom, Shape atom_shape
 |--|--|--|--|
 |copy_atom|CopyAtom，Ops<枚举copy_atom_t>|copy原子策略，当前copy_atom_t可设置为：<ul><li>KP36_32x1_F64_TRANS_RM2CM，表示转置原子尺寸为32 * 1、转置精度为float64的copy原子行为，其中源矩阵的排布为行主序，步幅可以描述为Stride<shape_n，1>；目的矩阵的排布为列主序，步幅可以描述为Stride<1，32>。约束：对于该原子方法，shape_n % 8 = 0</li><li>KP36_1x16_F64_TRANS_CM2RM，表示转置原子尺寸为1 * 16、转置精度为float64的copy原子行为，其中源矩阵的排布为列主序，步幅可以描述为Stride<1，shape_m>；目的矩阵的排布为行主序，步幅可以描述为Stride<16，1>。约束：对于该原子方法，shape_m % 8 = 0</li><li>KP36_16x2_BF16_TRANS_RM2ZZ，表示转置原子尺寸为16 * 2、转置精度为bfloat16的copy原子行为，其中源矩阵的排布为行主序，步幅可以描述为Stride<2 * shape_n，1>；目的矩阵的排布为ZZ峰形，步幅可以描述为Stride<2，Stride<1, 32>>。约束：对于该原子方法，shape_n % 16 = 0</li><li>KP36_2x64_BF16_TRANS_CM2NN，表示转置原子尺寸为2 * 64、转置精度为bfloat16的copy原子行为，其中源矩阵的排布为列主序，步幅可以描述为Stride<1，2 * shape_m>；目的矩阵的排布为NN峰形，步幅可以描述为Stride<Stride<1, 128>, 2>。约束：对于该原子方法，shape_m % 16 = 0</li><li>KP36_16x1_BF16_TRANS_RM2CM，表示转置原子尺寸为16 * 1、转置精度为bfloat16的copy原子行为，其中源矩阵的排布为行主序，步幅可以描述为Stride<shape_n，1>；目的矩阵的排布为列主序，步幅可以描述为Stride<1，16></li><li>KP36_1x64_BF16_TRANS_CM2RM，表示转置原子尺寸为1 * 64、转置精度为bfloat16的copy原子行为，其中源矩阵的排布为列主序，步幅可以描述为Stride<1，shape_m>；目的矩阵的排布为行主序，步幅可以描述为Stride<64，1></li><li>KP36_16x4_INT8_TRANS_RM2ZZ，表示转置原子尺寸为16 * 4、转置精度为int8的copy原子行为，其中源矩阵的排布为行主序，步幅可以描述为Stride<4 * shape_n，1>；目的矩阵的排布为ZZ峰形，步幅可以描述为Stride<4，Stride<1, 64>>。约束：对于该原子方法，shape_n % 16 = 0</li><li>KP36_4x64_INT8_TRANS_CM2NN，表示转置原子尺寸为4 * 64、转置精度为int8的copy原子行为，其中源矩阵的排布为列主序，步幅可以描述为Stride<1，4 * shape_m>；目的矩阵的排布为NN峰形，步幅可以描述为Stride<Stride<1, 256>, 4>。约束：对于该原子方法，shape_m % 16 = 0</li><li>KP36_32x4_INT8_TRANS_RM2ZZ，表示转置原子尺寸为32 * 4、转置精度为int8的copy原子行为，其中源矩阵的排布为行主序，步幅可以描述为Stride<4 * shape_n，1>；目的矩阵的排布为ZZ峰形，步幅可以描述为Stride<4，Stride<1, 128>>。约束：对于该原子方法，shape_n % 16 = 0</li><li>KP36_4x32_INT8_TRANS_CM2NN，表示转置原子尺寸为4 * 32、转置精度为int8的copy原子行为，其中源矩阵的排布为列主序，步幅可以描述为Stride<1，4 * shape_m>；目的矩阵的排布为NN峰形，步幅可以描述为Stride<Stride<1, 128>, 4>。约束：对于该原子方法，shape_m % 16 = 0</li><li>KP36_PREFETCH_L1STRM，表示针对tensor对象的L1 cache预取操作，且数据很快就会被使用，但通常只用一次。鲲鹏CPU中一次预取指令会处理64字节的内存，因此对于不同的精度tensor对象，对应不同的layout，例如针对double精度而言，处理形状为Shape<8>，处理步幅为Stride<1>；而针对bfloat16精度而言，处理形状为Shape<32>，处理步幅为Stride<1>。约束：对于该原子方式，atom shape_m无法扩展，始终为1</li><li>KP36_PREFETCH_L1KEEP，表示针对tensor对象的L1 cache预取操作，且数据接下来会被反复读取或修改。鲲鹏CPU中一次预取指令会处理64字节的内存，因此对于不同的精度tensor对象，对应不同的layout，例如针对double精度而言，处理形状为Shape<8>，处理步幅为Stride<1>；而针对bfloat16精度而言，处理形状为Shape<32>，处理步幅为Stride<1>。约束：对于该原子方式，atom shape_m无法扩展，始终为1</li><li>KP36_PREFETCH_L2STRM，表示针对tensor对象的L2 cache预取操作，且数据很快就会被使用，但通常只用一次。鲲鹏CPU中一次预取指令会处理64字节的内存，因此对于不同的精度tensor对象，对应不同的layout，例如针对double精度而言，处理形状为Shape<8>，处理步幅为Stride<1>；而针对bfloat16精度而言，处理形状为Shape<32>，处理步幅为Stride<1>。约束：对于该原子方式，atom shape_m无法扩展，始终为1</li><li>KP36_PREFETCH_L2KEEP，表示针对tensor对象的L2 cache预取操作，且数据接下来会被反复读取或修改。鲲鹏CPU中一次预取指令会处理64字节的内存，因此对于不同的精度tensor对象，对应不同的layout，例如针对double精度而言，处理形状为Shape<8>，处理步幅为Stride<1>；而针对bfloat16精度而言，处理形状为Shape<32>，处理步幅为Stride<1>。约束：对于该原子方式，atom shape_m无法扩展，始终为1</li><li>KP36_32x16_F64_STORE，表示写回尺寸为32 * 16，其中写回矩阵为行主序、计算步长为Stride<16, 1>，写回精度为float64的store原子行为</li><li>KP36_16x64_F32_STORE，表示写回尺寸为16 * 64，其中写回矩阵为行主序、计算步长为Stride<64, 1>，写回精度为float32的store原子行为</li><li>KP36_16x64_INT32_STORE，表示写回尺寸为16 * 64，其中写回矩阵为行主序、计算步长为Stride<64, 1>，写回精度为int32的store原子行为</li><li>KP36_32x32_INT32_STORE，表示写回尺寸为32 * 32，其中写回矩阵为行主序、计算步长为Stride<32, 1>，写回精度为int32的store原子行为</li><li>KP36_32x32_F32_STORE，表示写回尺寸为32 * 32，其中写回矩阵为行主序、计算步长为Stride<Stride<1, 1024>, 16>，写回精度为float32的store原子行为</li><li>KP36_VEC_LOAD，表示把数据从内存张量加载到一维寄存器张量</li><li>KP36_VEC_STORE，表示把数据从一维寄存器张量写回内存张量</li><li>KP36_VEC_STORE_NT，表示把一维寄存器张量以非临时存储（non-temporal store）方式写回内存张量，即数据直接写入内存而不占用缓存，适用于写回后不再立即复用的场景；当前支持float与bfloat16精度</li><li>KP36_VEC_COPY_HOR，表述把数据以按行形式在二维寄存器张量与一维寄存器张量之间进行拷贝</li></ul>|输入|
 |atom_shape|Shape|原子策略在各维度执行次数，针对转置原子方法而言包含m和n两个数值，针对预取原子方法而言包含m一个数值prefetch, store, vector 类型的 copy_atom_t 使用 shape<1>作为占位|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -7771,7 +7406,6 @@ void mma(TiledMma tiled_mma, Tensor<dtypeD, LayoutD> D, Tensor<dtypeA, LayoutA> 
 |dtypeD, dtypeA, dtypeB, dtypeC|typename|D,A,B,C精度类型。|
 |LayoutD, LayoutA, LayoutB, LayoutC|typename|D,A,B,C布局类型。|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2** 参数定义
@@ -7783,7 +7417,6 @@ void mma(TiledMma tiled_mma, Tensor<dtypeD, LayoutD> D, Tensor<dtypeA, LayoutA> 
 |A|Tensor<dtypeA, LayoutA>|矩阵对象A。|输入|
 |B|Tensor<dtypeB, LayoutB>|矩阵对象B。|输入|
 |C|Tensor<dtypeC, LayoutC>|矩阵对象C。|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -7862,7 +7495,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineD, LayoutD> &dst, Tensor<EngineS, L
 |EngineD, EngineS|typename|dst,src引擎类型。|
 |LayoutD, LayoutS|typename|dst,src布局类型。|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2** 参数定义
@@ -7872,7 +7504,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineD, LayoutD> &dst, Tensor<EngineS, L
 |tiled_copy|TiledCopy|copy tile策略|输入|
 |dst|Tensor<EngineD, LayoutD>|转置目标矩阵|输出|
 |src|Tensor<EngineS, LayoutS>|转置源矩阵|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -7946,7 +7577,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineS, LayoutS> src);
 |EngineS|typename|src引擎类型|
 |LayoutS|typename|src布局类型|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2** 参数定义
@@ -7955,7 +7585,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineS, LayoutS> src);
 |--|--|--|--|
 |tiled_copy|TiledCopy|copy tile策略|输入|
 |src|Tensor<EngineS, LayoutS>|需要预取的tensor|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -8014,7 +7643,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineD, LayoutD> &dst, Tensor<EngineS, L
 |EngineD, EngineS|typename|dst,src引擎类型。|
 |LayoutD, LayoutS|typename|dst,src布局类型。|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2** 参数定义
@@ -8024,7 +7652,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineD, LayoutD> &dst, Tensor<EngineS, L
 |tiled_copy|TiledCopy|copy tile策略|输入|
 |dst|Tensor<EngineD, LayoutD>|目标张量|输出|
 |src|Tensor<EngineS, LayoutS>|源张量|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -8100,7 +7727,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineD, LayoutD> &dst, Tensor<EngineS, L
 |EngineD, EngineS|typename|dst,src引擎类型。|
 |LayoutD, LayoutS|typename|dst,src布局类型。|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2** 参数定义
@@ -8110,7 +7736,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineD, LayoutD> &dst, Tensor<EngineS, L
 |tiled_copy|TiledCopy|copy tile策略|输入|
 |dst|Tensor<EngineD, LayoutD>|目标张量|输出|
 |src|Tensor<EngineS, LayoutS>|源张量|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -8199,7 +7824,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineD, LayoutD> &dst, Tensor<EngineS, L
 |EngineD, EngineS|typename|dst,src引擎类型，其中src为一维寄存器类型（VectorEngine），dst为内存类型（PtrEngine）。|
 |LayoutD, LayoutS|typename|dst,src布局类型。|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2**  参数定义
@@ -8209,7 +7833,6 @@ void copy(TiledCopy tiled_copy, Tensor<EngineD, LayoutD> &dst, Tensor<EngineS, L
 |tiled_copy|TiledCopy|copy tile策略|输入|
 |dst|Tensor<EngineD, LayoutD>|目标内存张量|输出|
 |src|Tensor<EngineS, LayoutS>|源一维寄存器张量|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -8265,7 +7888,6 @@ inline auto exp2f(Tensor<Engine, Layout> x);
 |Engine|typename|引擎类型|
 |Layout|typename|布局类型|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2** 参数定义
@@ -8273,7 +7895,6 @@ inline auto exp2f(Tensor<Engine, Layout> x);
 |参数名|类型|描述|输入/输出|
 |--|--|--|--|
 |x|Tensor|执行exp2f的张量对象|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -8429,7 +8050,6 @@ Tensor<Engine, Layout> max(Tensor<Engine, Layout> a, typename Engine::element_ty
 |Engine|typename|引擎类型，需为一维寄存器类型（VectorEngine）。|
 |Layout|typename|布局类型|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2**  参数定义
@@ -8439,7 +8059,6 @@ Tensor<Engine, Layout> max(Tensor<Engine, Layout> a, typename Engine::element_ty
 |a|Tensor|参与逐元素取较大值的一维寄存器张量|输入|
 |b|Tensor|参与逐元素取较大值的一维寄存器张量|输入|
 |scalar|typename Engine::element_type|参与逐元素取较大值的标量元素|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -8508,7 +8127,6 @@ auto cvt(Tensor<EngineS, LayoutS> src0, Tensor<EngineS, LayoutS> src1);
 |EngineS|typename|源引擎类型，需为一维寄存器类型（VectorEngine）。|
 |LayoutS|typename|源布局类型|
 
-
 **参数<a id="section34151935162517"></a>**
 
 **表 2**  参数定义
@@ -8517,7 +8135,6 @@ auto cvt(Tensor<EngineS, LayoutS> src0, Tensor<EngineS, LayoutS> src1);
 |--|--|--|--|
 |src0|Tensor|参与精度转换的第一个源一维寄存器张量（float）|输入|
 |src1|Tensor|参与精度转换的第二个源一维寄存器张量（float）|输入|
-
 
 **返回值<a id="section830552192613"></a>**
 
@@ -8566,10 +8183,6 @@ int main()
 
 #### 公共函数<a id="ZH-CN_TOPIC_0000002045421225"></a>
 
-- **[kupl_get_version](#ZH-CN_TOPIC_0000002009142270)**
-
-- **[kupl_get_wtime](#ZH-CN_TOPIC_0000002571030280)**
-
 ##### kupl_get_version<a id="ZH-CN_TOPIC_0000002009142270"></a>
 
 获取KUPL产品版本信息。
@@ -8583,7 +8196,6 @@ int kupl_get_version(kupl_version_t *version)
 |参数名|描述|取值范围|输入/输出|
 |--|--|--|--|
 |version|产品信息结构体。|非空|输出|
-
 
 **返回值<a id="section208247117255"></a>**
 
@@ -8659,7 +8271,6 @@ int main()
 >- 上述kupl_get_wtime函数获取当前的时间，通过两次调用该函数的返回值的差值得到时间间隔。
 
 ## 修订记录<a id="ZH-CN_TOPIC_REVISION_HISTORY"></a>
-
 
 | 文档版本 | 日期 | 修改内容 |
 | --- | --- | --- |
