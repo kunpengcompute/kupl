@@ -87,6 +87,9 @@ static kupl_taskbase_t *sched_get_tb(void *_sched)
         return nullptr;
     }
 
+    if (kupl_unlikely(active_levels >= KUPL_BARRIER_MAX_LEVELS)) {
+        return nullptr;
+    }
     kupl::FlagBarrier &barrier = kupl::FlagBarrier::getInstance(active_levels);
     if (barrier.arrive(own_eid)) {
         return sched->slot[own_eid].tb;

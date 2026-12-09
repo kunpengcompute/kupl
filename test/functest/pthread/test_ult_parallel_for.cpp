@@ -1054,15 +1054,34 @@ kupl_egroup_h egroup_create(int start_eid, int executors_num)
 static void task_pf_in_parallel(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)
 {
     if (tid == 0) {
-        kupl_parallel_for(&desc1, loop_func, nullptr);
+        int ret = kupl_parallel_for(&desc1, loop_func, nullptr);
+        EXPECT_EQ(ret, KUPL_OK);
     } else if (tid == 8) {
-        kupl_parallel_for(&desc2, loop_func, nullptr);
+        int ret = kupl_parallel_for(&desc2, loop_func, nullptr);
+        EXPECT_EQ(ret, KUPL_OK);
     }
     if (tid < 8) {
         kupl_egroup_barrier(egroup_a);
     } else {
         kupl_egroup_barrier(egroup_b);
     }
+}
+
+static inline void loop_func_null_egroup(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)
+{
+    kupl_egroup_barrier(nullptr);
+}
+
+static void task_pf_in_parallel_null_egroup(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)
+{
+    if (tid == 0) {
+        int ret = kupl_parallel_for(&desc1, loop_func_null_egroup, nullptr);
+        EXPECT_EQ(ret, KUPL_OK);
+    } else if (tid == 8) {
+        int ret = kupl_parallel_for(&desc2, loop_func_null_egroup, nullptr);
+        EXPECT_EQ(ret, KUPL_OK);
+    }
+    kupl_egroup_barrier(nullptr);
 }
 
 TEST(test_ult_pf, kupl_pf_in_parallel)
@@ -1095,11 +1114,20 @@ TEST(test_ult_pf, kupl_pf_in_parallel)
         .policy = KUPL_LOOP_POLICY_STATIC
     };
 
-    kupl_parallel_for(&desc, task_pf_in_parallel, nullptr);
+    int ret = kupl_parallel_for(&desc, task_pf_in_parallel, nullptr);
+    EXPECT_EQ(ret, KUPL_OK);
 
     kupl_egroup_destroy(g_egroup);
     kupl_egroup_destroy(egroup_a);
     kupl_egroup_destroy(egroup_b);
+
+    desc.egroup = nullptr;
+    desc1.egroup = nullptr;
+    desc2.egroup = nullptr;
+    desc1.range = nullptr;
+    desc2.range = nullptr;
+    ret = kupl_parallel_for(&desc, task_pf_in_parallel_null_egroup, nullptr);
+    EXPECT_EQ(ret, KUPL_OK);
 }
 
 TEST(test_ult_pf, kupl_parallel_for_err)

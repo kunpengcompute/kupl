@@ -210,6 +210,15 @@ int kupl_task_wait(kupl_task_h task)
     return KUPL_OK;
 }
 
+kupl_egroup_h kupl_task_get_current_egroup()
+{
+    kupl_taskbase_t *current_tb = kupl_executor_get_current_tb();
+    if (kupl_likely(current_tb != nullptr)) {
+        return current_tb->egroup;
+    }
+    return nullptr;
+}
+
 namespace kupl {
 
 void lambda_func(void *args)
