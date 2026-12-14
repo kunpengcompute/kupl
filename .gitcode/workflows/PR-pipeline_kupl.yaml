@@ -10,189 +10,217 @@ concurrency:
   exceed-action: IGNORE
 
 on:
+  pr_comment:
+    types: [created]
+    keyword: '^compile$'
+  pull_request_comment:
+    types: [ created ]
+    branches: [ '*' ]
+    comments: [ '^compile$' ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ '*' ]
     paths: []
     types: [ "open", "reopen", "update" ]
     branches-ignore: []
     paths-ignore: []
     code-update: true
-  pull_request_comment:
-    types: [created]
-    branches: [ '*' ]
-    comments: [ '^(?:\/)?compile*' ]
-
 env:
-  repo: ${{ atomgit.event.repository.name }}
   pr_id: ${{ atomgit.event.pull_request.number }}
-
-inputs:
-  access:
-    type: string
-    description: ""
-    default: "${{ vars.access }}"
-    manual_override: true
-  repo:
-    type: string
-    description: ""
-    default: "${{ atomgit.event.repository.name }}"
-    manual_override: true
-  pr_id:
-    type: string
-    description: ""
-    default: "${{ atomgit.event.pull_request.number }}"
-    manual_override: true
-  appId_task:
-    type: string
-    description: ""
-    default: "${{ secrets.appId_task }}"
-    manual_override: true
-  secretKey_task:
-    type: string
-    description: ""
-    default: "${{ secrets.secretKey_task }}"
-    manual_override: true
-  appId_status:
-    type: string
-    description: ""
-    default: "${{ secrets.appId_status }}"
-    manual_override: true
-  secretKey_status:
-    type: string
-    description: ""
-    default: "${{ secrets.secretKey_status }}"
-    manual_override: true
-  org_name:
-    type: string
-    description: ""
-    default: "${{ vars.org_name }}"
-    manual_override: true
-  project_name:
-    type: string
-    description: ""
-    default: "${{ vars.project_name }}"
-    manual_override: true
-  branch:
-    type: string
-    description: ""
-    default: "${{ atomgit.event.pull_request.base.ref }}"
-    manual_override: true
+  owner_name: kunpengcompute
 
 stages:
   stage1:
     name: Build
     select: selected_by_default
     jobs:
-      # SCA:
-      #   name: SCA
-      #   runs-on: [ dedicate-hosted, x64, 2xlarge ]
-      #   container:
-      #     image: swr.cn-north-4.myhuaweicloud.com/mindspore/mindspore_python3.11:v0.1
-      #   steps:
-      #     - name: checkout
-      #       uses: checkout
-      #       with:
-      #         repository: ${{ atomgit.repositoryurl }}
-      #         ref: refs/merge-requests/${{ atomgit.event.number }}/merge
-      #     - name: echo
-      #       run: |
-      #         set -ex
-      #         echo 123123
-      #         echo ${{ secret.SCAN_ACCESS_KEY }}
-      #         echo ${{ secret.SCAN_SECRET_KEY }}
-      #         echo ${{ vars.PROJECT_NAME }}
-      #     - name: Run SCA PR Scan
-      #       id: sca-pr-scan
-      #       uses: sca-pr-scan
-      #       with:
-      #         scan-access-key: ${{ secret.SCAN_ACCESS_KEY }}
-      #         scan-secret-key: ${{ secret.SCAN_SECRET_KEY }}
-      #         repository-name: ${{ atomgit.repository }}
-      #         pr-id: ${{ env.pr_id }}
-      #         project-name: ${{ vars.PROJECT_NAME }}
-
-      # Antipoison:
-      #   name: Antipoison
-      #   runs-on: [ubuntu-latest, x64, small]
-      #   # container:
-      #   #   image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.1_python_3.13.4
-      #   steps:
-      #     # - name: Checkout repository with pre merge
-      #     #   uses: checkout
-      #     #   with:
-      #     #     repository: ${{atomgit.repositoryurl}}
-      #     #     ref: refs/merge-requests/${{ env.pr_id }}/merge
-      #           # token: ${{ secrets.WB_TOKEN }}
-      #     - name: Antipoison
-      #       run: |
-      #           set -e
-
-      pre-commit:
-        name: pre-commit
-        runs-on: [ dedicate-hosted, x64, 2xlarge ]
+      CodeCheck_pre_commit:
+        name: CodeCheck_pre_commit
+        runs-on: [ self-hosted, arm, cpu=2 ]
         container:
-          image: swr.cn-north-4.myhuaweicloud.com/mindspore/mindspore_python3.11:v0.1
+          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.1_python_3.13.4
         steps:
           - name: checkout
             uses: checkout
             with:
-              repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
+          - name: gitleaks install
+            run: |
+              wget -q --no-host-directories -c --no-check-certificate https://pytorch-package.obs.cn-north-4.myhuaweicloud.com/pta-codecheck/gitleaks
+              chmod +x gitleaks
+              python3 --version
+              ln -sf /usr/local/bin/python3 /usr/local/bin/python
+              python --version
           - name: pre-commit
             uses: openlibing-pre-commit-action
 
-      build_gcc:
-        name: build_gcc
-        runs-on: [ dedicate-hosted, arm64, 2xlarge ]
+      Detect_file_changes:
+        name: Detect_file_changes
+        runs-on: [ self-hosted, arm, cpu=2 ]
         container:
-          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.0
+          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.3_rdma_libnl3_ccache
+        outputs:
+          need_build: ${{ steps.set-skip.outputs.need_build }}
+        steps:
+          - name: checkout
+            uses: checkout
+            with:
+              ref: refs/merge-requests/${{ env.pr_id }}/merge
+              fetch-depth: 0
+          - name: Only_doc_commit
+            id: filter
+            uses: paths-changes-filter
+            with:
+              event-name: 'pull_request'
+              base: ${{ atomgit.event.pull_request.base.ref }}
+              repo: ${{ atomgit.repository }}
+              number: ${{ env.pr_id }}
+              token: ${{ secrets.GIT_TOKEN }}
+              list-files: json
+              predicate-quantifier: every
+              filters: |
+                changed:
+                  - '**'
+                non-doc:
+                  - '!**/*.md'
+                  - '!**/*.rst'
+                  - '!**/*.log'
+                  - '!**/*.png'
+                  - '!**/*.jpg'
+                  - '!**/*.doc'
+                  - '!**/*.eddx'
+                  - '!**/*.svg'
+          - name: set build skip flag
+            id: set-skip
+            run: |
+              echo "changed: ${{ steps.filter.outputs.changed_files }}"
+              echo "non-doc: ${{ steps.filter.outputs.non-doc }}"
+              if [ "${{ steps.filter.outputs.non-doc }}" = "true" ]; then
+                echo "need_build=yes" >> "$ATOMGIT_OUTPUT"
+              else
+                echo "need_build=no" >> "$ATOMGIT_OUTPUT"
+              fi
+
+      sca-pr:
+        name: sca-pr
+        permissions:
+          repository: read
+          id-token: write
+        runs-on: [ self-hosted, arm, cpu=2 ]
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.3_rdma_libnl3_ccache
+          options: --user root
+        steps:
+          - name: checkout
+            uses: checkout
+          - name: Run SCA PR scan
+            uses: openlibing/sca-action/sca-pr-action@v1.0.0
+            with:
+              project-name: HPCKit
+
+      malicious-scan:
+        name: antipoison
+        permissions:
+          repository: read
+          id-token: write
+        runs-on: [ self-hosted, arm, cpu=2 ]
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.3_rdma_libnl3_ccache
+          options: --user root
+        steps:
+          - name: checkout
+            uses: checkout
+          - name: Run malicious code scan
+            uses: openlibing/malicious-code-scan-action/malicious-code-pr-scan-action@v1.0.0
+            with:
+              project-name: HPCKit
+
+      associate_pr_comment:
+        name: associate_pr_comment
+        select: selected_by_default
+        permissions:
+          repository: read
+          pr: write
+        runs-on: [ self-hosted, arm, cpu=2 ]
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.3_rdma_libnl3_ccache
+        steps:
+          - name: associate-pr-comment
+            uses: associate-pr-comment
+          - name: pre_pipeline
+            id: pre_pipeline
+            uses: cann/.gitcode/actions/pre-pipeline@689551d6b29a77d8c2a005b8f1b3883db24820ef
+            with:
+              owner: ${{ env.owner_name }}
+              repo: ${{ atomgit.event.repository.name }}
+              pr_number: ${{ atomgit.event.pull_request.number }}
+              token: ${{ atomgit.token }}
+              apply_label: 'true'
+              run_url: https://gitcode.com/${{ env.owner_name }}/${{ atomgit.event.repository.name }}/actions/runs/${{ atomgit.workflow_run_id }}
+
+      Build_gcc:
+        needs: Detect_file_changes
+        if: ${{ jobs.Detect_file_changes.outputs.need_build == 'yes' }}
+        name: Build_gcc
+        runs-on: [ self-hosted, arm, cpu=16 ]
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.3_rdma_libnl3_ccache
         steps:
           - name: checkout
             uses: checkout
             with:
               repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
-          - name: compile
+          - name: Build_kupl
             run: |
               set -ex
+              export LC_ALL=C
+              export LANG=C
               export PATH=/opt/buildtools/gcc-12.3.1-2025.06-aarch64-linux/bin:/opt/buildtools/cmake_3.20.6/bin:$PATH
               export INCLUDE=/opt/buildtools/gcc-12.3.1-2025.06-aarch64-linux/include:$INCLUDE
               export LD_LIBRARY_PATH=/opt/buildtools/gcc-12.3.1-2025.06-aarch64-linux/lib64:$LD_LIBRARY_PATH
               sh build.sh --compiler=gcc --enable_mma=on
 
-      build_bisheng:
-        name: build_bisheng
-        runs-on: [ dedicate-hosted, arm64, 2xlarge ]
+      Build_bisheng:
+        needs: Detect_file_changes
+        if: ${{ jobs.Detect_file_changes.outputs.need_build == 'yes' }}
+        name: Build_bisheng
+        runs-on: [ self-hosted, arm, cpu=16 ]
         container:
-          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.0
+          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.3_rdma_libnl3_ccache
         steps:
           - name: checkout
             uses: checkout
             with:
               repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
-          - name: compile
+          - name: Build_kupl
             run: |
               set -ex
+              export LC_ALL=C
+              export LANG=C
               BISHENG_PATH=/opt/buildtools/BiShengCompiler-5.1.0.2-aarch64-linux-mini-hpc
               export PATH=$BISHENG_PATH/bin:/opt/buildtools/cmake_3.20.6/bin:$PATH
-              export LD_LIBRARY_PATH=$BISHENG_PATH/lib:$BISHENG_PATH//lib/aarch64-unknown-linux-gnu:$LD_LIBRARY_PATH
+              export LD_LIBRARY_PATH=$BISHENG_PATH/lib:$BISHENG_PATH/lib/aarch64-unknown-linux-gnu:$LD_LIBRARY_PATH
               sh build.sh --compiler=clang --enable_mma=on
 
-      ut_gcc:
-        name: ut_gcc
-        runs-on: [ dedicate-hosted, arm64, 2xlarge ]
+      UT_kupl_gcc:
+        needs: Detect_file_changes
+        if: ${{ jobs.Detect_file_changes.outputs.need_build == 'yes' }}
+        name: UT_kupl_gcc
+        runs-on: [ self-hosted, arm, cpu=16 ]
         container:
-          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.0
+          image: swr.cn-north-4.myhuaweicloud.com/cloud-hpckit/hpckit_openeuler_22.03_lts_sp2_arm:v1.3_rdma_libnl3_ccache
         steps:
           - name: checkout
             uses: checkout
             with:
               repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
-          - name: compile
+          - name: UT_kupl
             run: |
               set -ex
+              export LC_ALL=C
+              export LANG=C
               # set modules env
               if [ -f /etc/profile.d/modules.sh ]; then source /etc/profile.d/modules.sh;
               elif [ -f /etc/profile.d/lmod.sh ]; then source /etc/profile.d/lmod.sh;
