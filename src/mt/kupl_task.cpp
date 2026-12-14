@@ -36,7 +36,7 @@ kupl_task_h kupl_task_create_with_udata(kupl_udata_spec_t udata)
     task->tb.type = KUPL_TB_TYPE_TASK;
     task->tb.ops = &task_ops;
     task->tb.ref = 1;
-    task->udata_spec = udata;
+    task->udata_destroy = udata.destroy;
     KUPL_ATOMIC_ST(&task->tb.state, KUPL_TB_STATE_CREATED);
     KUPL_PTRACE_END(KUPL_PTRACE_TASK_CREATE);
     kupl_debug("task_create");
@@ -67,7 +67,7 @@ kupl_task_h kupl_task_init(kupl_task_param_t *param, int geid)
             return nullptr;
         }
         task->tb.ref = 1;
-        task->udata_spec = param->udata;
+        task->udata_destroy = param->udata.destroy;
     }
     kupl_tb_init(&task->tb, &param->super);
     task->kind = param->kind;
@@ -75,7 +75,7 @@ kupl_task_h kupl_task_init(kupl_task_param_t *param, int geid)
     if (KUPL_ERROR == kupl_gnode_init(task->gnode)) {
         if (param->inplace == nullptr) {
             /* The udata payload is constructed by the caller after this function returns, so nothing to destroy. */
-            task->udata_spec.destroy = nullptr;
+            task->udata_destroy = nullptr;
         }
         kupl_task_cleanup(task);
         return nullptr;

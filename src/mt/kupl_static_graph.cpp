@@ -152,21 +152,6 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
     int geid = kupl_get_executor_num();
 
     /*
-     * Copy the callable before acquiring anything: the copy may allocate, the move below cannot throw, so only
-     * this step fails without touching desc. A later failure does not roll desc back.
-     */
-    lambda_func_type staged;
-    try {
-        staged = func;
-    } catch (const std::exception &e) {
-        kupl_error("sgraph_add_node lambda copy failed: %s", e.what());
-        return nullptr;
-    } catch (...) {
-        kupl_error("sgraph_add_node lambda copy failed: unknown exception");
-        return nullptr;
-    }
-
-    /*
      * A local spec keeps the allocation size, the destructor hook and the udata_init() check derived from one
      * single type, so a mismatch between them is impossible.
      */
@@ -179,9 +164,28 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
     task->tb.ref = 1;
     /* kupl_tb_init() does not set the state, and the allocation above is not zeroed. */
     KUPL_ATOMIC_ST(&task->tb.state, KUPL_TB_STATE_INIT);
-    task->udata_spec = spec;
+    /*
+     * The payload does not exist yet: the copy below is the only step that can fail, and it either starts the
+     * callable's lifetime or leaves the block untouched. Until then the block is plain bytes, so a failure path
+     * must release it as such (kupl_memory_free, not kupl_task_cleanup: gnode and tb.name are not built yet).
+     */
+    task->udata_destroy = nullptr;
+    lambda_func_data *data = nullptr;
+    try {
+        /* One copy, directly into the block: no staged temporary and no move to swing the callable across. */
+        data = kupl::udata_init<lambda_func_data>(task->udata, spec, func);
+    } catch (const std::exception &e) {
+        kupl_error("sgraph_add_node lambda copy failed: %s", e.what());
+        kupl_memory_free(task, geid);
+        return nullptr;
+    } catch (...) {
+        kupl_error("sgraph_add_node lambda copy failed: unknown exception");
+        kupl_memory_free(task, geid);
+        return nullptr;
+    }
+    /* The callable is live in udata[] now, so the hook can release it when the last reference goes away. */
+    task->udata_destroy = spec.destroy;
 
-    lambda_func_data *data = kupl::udata_init<lambda_func_data>(task->udata, spec, std::move(staged));
     desc->func = lambda_func;
     desc->args = data;
 
