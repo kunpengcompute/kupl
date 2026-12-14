@@ -17,13 +17,6 @@ on:
     types: [ created ]
     branches: [ '*' ]
     comments: [ '^compile$' ]
-  pull_request:
-    branches: [ '*' ]
-    paths: []
-    types: [ "open", "reopen", "update" ]
-    branches-ignore: []
-    paths-ignore: []
-    code-update: true
 env:
   pr_id: ${{ atomgit.event.pull_request.number }}
   owner_name: kunpengcompute
