@@ -81,7 +81,7 @@ err_task:
      * The udata payload is constructed by the caller after this function returns, so nothing has been built in
      * event->task->udata yet and the destructor registered by kupl_task_create_with_udata() must not run.
      */
-    event->task->udata_spec.destroy = nullptr;
+    event->task->udata_destroy = nullptr;
     kupl_task_cleanup(event->task);
 err_lock:
     kupl_lock_cleanup(event->lock);
