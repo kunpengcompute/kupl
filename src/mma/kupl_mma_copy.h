@@ -285,6 +285,26 @@ private:
 };
 
 template <int AtomShape>
+class TiledCopy<Ops<KP36_VEC_STORE_NT>, Shape<Int<AtomShape>>> {
+public:
+    template <typename EngineD, typename LayoutD, typename EngineS, typename LayoutS>
+    friend void copy(TiledCopy<Ops<KP36_VEC_STORE_NT>, Shape<Int<AtomShape>>> tiled_copy, Tensor<EngineD, LayoutD> &dst,
+                     Tensor<EngineS, LayoutS> src)
+    {
+        tiled_copy.call(dst, src);
+    }
+
+private:
+    template <typename dtypeD, typename ShapeD, typename StrideD, typename dtypeS, typename ShapeS, typename StrideS>
+    kupl_always_inline void call(Tensor<PtrEngine<dtypeD>, Layout<ShapeD, StrideD>> dst,
+                                 const Tensor<VectorEngine<dtypeS>, Layout<ShapeS, StrideS>> &src)
+    {
+        static_assert(std::is_same_v<dtypeD, dtypeS>, "SVSTORENT requires same dtype for dst and src");
+        SvStoreNT::apply<dtypeD>(dst.data(), src.data());
+    }
+};
+
+template <int AtomShape>
 class TiledCopy<Ops<KP36_VEC_COPY_HOR>, Shape<Int<AtomShape>>> {
 public:
     template <typename EngineD, typename LayoutD, typename EngineS, typename LayoutS>
@@ -649,7 +669,7 @@ kupl_always_inline void TiledCallFunc::call_copy<Ops<KP36_16x1_BF16_TRANS_RM2CM>
     for (int tile_m = 0; tile_m < size_m; tile_m += M_16) {
         for (int n = 0; n < size_n; ++n) {
             for (int m = tile_m; m < tile_m + M_16; ++m) {
-                data_dst[tile_m * size_n + n * M_16 + m] = data_src[m * size_n + n];
+                data_dst[tile_m * size_n + n * M_16 + (m - tile_m)] = data_src[m * size_n + n];
             }
         }
     }
@@ -663,7 +683,7 @@ kupl_always_inline void TiledCallFunc::call_copy<Ops<KP36_1x64_BF16_TRANS_CM2RM>
     for (int tile_n = 0; tile_n < size_n; tile_n += N_64) {
         for (int m = 0; m < size_m; ++m) {
             for (int n = tile_n; n < tile_n + N_64; ++n) {
-                data_dst[tile_n * size_m + m * N_64 + n] = data_src[n * size_m + m];
+                data_dst[tile_n * size_m + m * N_64 + (n - tile_n)] = data_src[n * size_m + m];
             }
         }
     }

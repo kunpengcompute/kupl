@@ -66,10 +66,10 @@ void taskloop_example(int test_count)
 {
     int num_executors = kupl_get_num_executors();
     taskloop_coverage();
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int executor_num = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], EGROUP_NUM_ABLE_DFT,
                                                        EGROUP_NUM_ABLE_MIN, num_executors);
@@ -130,5 +130,4 @@ void taskloop_example(int test_count)
         kupl_egroup_destroy(egroup);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

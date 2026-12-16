@@ -22,24 +22,23 @@ static void func_test(void *args)
 
 void static_graph_create_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         kupl_sgraph_h sgraph = kupl_sgraph_create();
         kupl_sgraph_destroy(sgraph);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }
 
 void static_graph_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     kupl_sgraph_h sgraph = kupl_sgraph_create();
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         char name_bak[NAME_LEN] = "00000";
         uint32_t mask = *(uint32_t*)DT_SetGetNumberRange(&g_Element[cnt++], MASK_INIT,
@@ -76,14 +75,10 @@ void static_graph_example(int test_count)
         };
         kupl_sgraph_node_h task_gnode_1 = kupl_sgraph_add_node(sgraph, &node_1_desc);
         kupl_sgraph_node_h task_gnode_2 = kupl_sgraph_add_node(sgraph, &node_2_desc);
-        int ret = kupl_sgraph_add_dep(task_gnode_1, task_gnode_2);
-        if (ret != KUPL_OK) {
-            printf("static graph add norm dep failed in static graph example\n");
-        }
+        (void)kupl_sgraph_add_dep(task_gnode_1, task_gnode_2);
     }
     DT_FUZZ_END();
     kupl_sgraph_destroy(sgraph);
-    printf("end -- %s\n", __func__);
 }
 
 static kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, int &cnt)
@@ -124,10 +119,10 @@ static kupl_sgraph_node_h sgraph_add_node_lambda(kupl_sgraph_h sgraph, int &cnt)
 
 void static_graph_execute(int test_count)
 {
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         kupl_graph_h graph = kupl_graph_create(nullptr);
         kupl_sgraph_h sgraph = kupl_sgraph_create();
@@ -180,5 +175,4 @@ void static_graph_execute(int test_count)
         kupl_graph_destroy(graph);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

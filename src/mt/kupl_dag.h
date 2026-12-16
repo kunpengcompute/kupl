@@ -77,6 +77,7 @@ uint32_t kupl_gnode_release_ready_safe(kupl_gnode_t *gnode, kupl_task_t **ready_
 #define KUPL_MAX_LOCAL_DEP_COUNT 128
 #define KUPL_DAG_TASK_READY 1
 #define KUPL_DAG_TASK_NOT_READY 0
+#define KUPL_DAG_TASK_ERROR_LINKED (-2)
 #define KUPL_TASK_DEP_ALL_ADDR (void *)ULONG_MAX
 
 typedef struct kupl_addr_entry {

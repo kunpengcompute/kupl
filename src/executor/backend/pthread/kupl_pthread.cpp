@@ -70,18 +70,15 @@ void kupl_display_cpuset(cpu_set_t *cpuset)
 static int executor_setaffinity(int place_id)
 {
     cpu_set_t cpuset;
-    if (place_id == KUPL_PLACES_DEFAULT) {
-        cpuset = full_mask;
-    } else if (kupl_unlikely((place_id < 0) || (place_id >= g_num_places))) {
+    if (kupl_unlikely(kupl_get_place_cpuset(place_id, &cpuset) != KUPL_OK)) {
         return kupl_log_error_return(WARN, "KUPL pthread set affinity to place %d failed", place_id);
-    } else {
-        cpuset = g_places[place_id];
-        if (kupl_unlikely(pthread_setaffinity_np(pthread_self(), sizeof(cpuset), &cpuset) != 0)) {
-            return kupl_log_error_return(WARN, "KUPL pthread set affinity to place %d failed", place_id);
-        }
+    }
+    if (place_id != KUPL_PLACES_DEFAULT &&
+        kupl_unlikely(pthread_setaffinity_np(pthread_self(), sizeof(cpuset), &cpuset) != 0)) {
+        return kupl_log_error_return(WARN, "KUPL pthread set affinity to place %d failed", place_id);
     }
 
-    if (kupl_enable_display_affinity) {
+    if (kupl_config_get_value(KUPL_DISPLAY_AFFINITY)) {
         kupl_display_cpuset(&cpuset);
     }
     return KUPL_OK;

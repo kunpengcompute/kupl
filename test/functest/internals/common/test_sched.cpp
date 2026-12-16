@@ -77,12 +77,10 @@ TEST(test_sched_inner, mq_plugin_add_tb)
 
 TEST(test_sched_inner, mq_plugin_get_tb)
 {
-    int gcid = kupl_get_global_core_id();
-    kupl_compute_place_t cp = kupl_get_compute_place(gcid);
-    auto ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    auto ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == &g_ult->tb);
 
-    ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == nullptr);
 
 #if defined(_OPENMP)
@@ -93,9 +91,7 @@ TEST(test_sched_inner, mq_plugin_get_tb)
         if (tid == 1) {
             int ret = g_plugin_api->add_tb(g_sched, &g_ult->tb);
             EXPECT_EQ(ret, KUPL_OK);
-            int gcid_slave = kupl_get_global_core_id();
-            kupl_compute_place_t cp_slave = kupl_get_compute_place(gcid_slave);
-            ret_tb = g_plugin_api->get_tb(g_sched, cp_slave);
+            ret_tb = g_plugin_api->get_tb(g_sched);
             EXPECT_EQ(ret_tb, &g_ult->tb);
         }
     }
@@ -108,9 +104,7 @@ TEST(test_sched_inner, mq_plugin_unnormal_tb)
     g_ult->tb.executor_id = KUPL_TB_EXECUTOR_ID_PLACE;
     int ret = g_plugin_api->add_tb(g_sched, &g_ult->tb);
     ASSERT_TRUE(ret == KUPL_OK);
-    int gcid = kupl_get_global_core_id();
-    kupl_compute_place_t cp = kupl_get_compute_place(gcid);
-    auto ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    auto ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == &g_ult->tb);
 
     // add ult to specified queue
@@ -118,14 +112,14 @@ TEST(test_sched_inner, mq_plugin_unnormal_tb)
     g_ult->tb.executor_id = geid;
     ret = g_plugin_api->add_tb(g_sched, &g_ult->tb);
     ASSERT_TRUE(ret == KUPL_OK);
-    ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == &g_ult->tb);
 
     // add ult to wrong queue
     g_ult->tb.executor_id = -3;
     ret = g_plugin_api->add_tb(g_sched, &g_ult->tb);
     ASSERT_TRUE(ret == KUPL_OK);
-    ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == &g_ult->tb);
 }
 
@@ -158,12 +152,10 @@ TEST(test_sched_inner, mq_plugin_add_priority_tb)
 
 TEST(test_sched_inner, mq_plugin_get_priority_tb)
 {
-    int gcid = kupl_get_global_core_id();
-    kupl_compute_place_t cp = kupl_get_compute_place(gcid);
-    auto ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    auto ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == &g_ult->tb);
 
-    ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == nullptr);
 }
 
@@ -220,12 +212,10 @@ TEST(test_sched_inner, hybrid_plugin_add_inner_tb)
 
 TEST(test_sched_inner, hybrid_plugin_get_inner_tb)
 {
-    int gcid = kupl_get_global_core_id();
-    kupl_compute_place_t cp = kupl_get_compute_place(gcid);
-    auto ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    auto ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == &g_ult->tb);
 
-    ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == nullptr);
 }
 
@@ -263,16 +253,14 @@ TEST(test_sched_inner, hybrid_plugin_add_outer_tb)
 
 TEST(test_sched_inner, hybrid_plugin_get_outer_tb)
 {
-    int gcid = kupl_get_global_core_id();
-    kupl_compute_place_t cp = kupl_get_compute_place(gcid);
-    auto ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    auto ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == nullptr);
 
     int exe[1] = {0};
     auto egroup = kupl_egroup_create(exe, 1);
     auto &barrier = kupl::FlagBarrier::getInstance(0);
     barrier.notify(egroup, 1);
-    ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == &g_ult->tb);
     kupl_egroup_destroy(egroup);
 }
@@ -333,16 +321,14 @@ TEST(test_sched_inner, sspe_plugin_add_tb)
 
 TEST(test_sched_inner, sspe_plugin_get_tb)
 {
-    int gcid = kupl_get_global_core_id();
-    kupl_compute_place_t cp = kupl_get_compute_place(gcid);
-    auto ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    auto ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == nullptr);
 
     int exe[1] = {0};
     auto egroup = kupl_egroup_create(exe, 1);
     auto &barrier = kupl::FlagBarrier::getInstance(0);
     barrier.notify(egroup, 1);
-    ret_tb = g_plugin_api->get_tb(g_sched, cp);
+    ret_tb = g_plugin_api->get_tb(g_sched);
     ASSERT_TRUE(ret_tb == &g_ult->tb);
     barrier.leave(egroup, 1, 0);
     kupl_egroup_destroy(egroup);

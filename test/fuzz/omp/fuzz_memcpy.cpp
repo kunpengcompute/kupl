@@ -34,10 +34,10 @@ static const int MEMCPY2D_DPITCH_MAX = 5 * 1024;
 
 void mlock_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int sz = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], MLOCK_COUNTS_MIN,
                                              MLOCK_COUNTS_MIN, MLOCK_COUNTS_MAX);
@@ -51,7 +51,6 @@ void mlock_example(int test_count)
         free(buffer);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }
 
 void kupl_memcpy_coverage()
@@ -66,13 +65,13 @@ void kupl_memcpy_coverage()
 
 void memcpy1d_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     kupl_memcpy_coverage();
     char *src = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * MEMCPY1D_COUNTS_MAX);
     char *dst = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * MEMCPY1D_COUNTS_MAX);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int threads = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], MEMCPY_THREADS_MIN,
                                                   MEMCPY_THREADS_MIN, MEMCPY_THREADS_MAX);
@@ -90,7 +89,6 @@ void memcpy1d_example(int test_count)
     DT_FUZZ_END();
     kupl_free(KUPL_MEM_DEFAULT, src);
     kupl_free(KUPL_MEM_DEFAULT, dst);
-    printf("end -- %s\n", __func__);
 }
 
 void* memcpy_async_task1(void* arg)
@@ -185,7 +183,6 @@ void kupl_memcpy_async_coverage()
 
 void memcpy1d_async_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     kupl_memcpy_async_coverage();
     char *src = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * MEMCPY1D_COUNTS_MAX);
     char *dst = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * MEMCPY1D_COUNTS_MAX);
@@ -194,6 +191,7 @@ void memcpy1d_async_example(int test_count)
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int sz = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], MEMCPY1D_COUNTS_MIN,
                                              MEMCPY1D_COUNTS_MIN, MEMCPY1D_COUNTS_MAX);
@@ -208,17 +206,16 @@ void memcpy1d_async_example(int test_count)
     kupl_free(KUPL_MEM_DEFAULT, dst);
     kupl_event_destroy(event);
     kupl_queue_destroy(queue);
-    printf("end -- %s\n", __func__);
 }
 
 void memcpy2d_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     char *src = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * (size_t)MEMCPY2D_HEIGHT_MAX * MEMCPY2D_SPITCH_MAX);
     char *dst = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * (size_t)MEMCPY2D_HEIGHT_MAX * MEMCPY2D_DPITCH_MAX);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int threads = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], MEMCPY_THREADS_MIN,
                                                   MEMCPY_THREADS_MIN, MEMCPY_THREADS_MAX);
@@ -251,7 +248,6 @@ void memcpy2d_example(int test_count)
     DT_FUZZ_END();
     kupl_free(KUPL_MEM_DEFAULT, src);
     kupl_free(KUPL_MEM_DEFAULT, dst);
-    printf("end -- %s\n", __func__);
 }
 
 void kupl_memcpy2d_async_coverage()
@@ -272,7 +268,6 @@ void kupl_memcpy2d_async_coverage()
 
 void memcpy2d_async_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     kupl_memcpy2d_async_coverage();
     char *src = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * (size_t)MEMCPY2D_HEIGHT_MAX * MEMCPY2D_SPITCH_MAX);
     char *dst = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * (size_t)MEMCPY2D_HEIGHT_MAX * MEMCPY2D_DPITCH_MAX);
@@ -281,6 +276,7 @@ void memcpy2d_async_example(int test_count)
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int height = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], MEMCPY2D_HEIGHT_MIN,
                                                  MEMCPY2D_HEIGHT_MIN, MEMCPY2D_HEIGHT_MAX);
@@ -310,7 +306,6 @@ void memcpy2d_async_example(int test_count)
     kupl_free(KUPL_MEM_DEFAULT, dst);
     kupl_event_destroy(event);
     kupl_queue_destroy(queue);
-    printf("end -- %s\n", __func__);
 }
 
 static void func_test(void *args)
@@ -345,7 +340,6 @@ void kupl_memcpy_priority_coverage()
 
 void memcpy_priority_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     kupl_memcpy_priority_coverage();
     char *src = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * MEMCPY1D_COUNTS_MAX);
     char *dst = (char*)kupl_malloc(KUPL_MEM_DEFAULT, sizeof(char) * MEMCPY1D_COUNTS_MAX);
@@ -358,6 +352,7 @@ void memcpy_priority_example(int test_count)
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int sz = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], MEMCPY1D_COUNTS_MIN,
                                              MEMCPY1D_COUNTS_MIN, MEMCPY1D_COUNTS_MAX);
@@ -379,5 +374,4 @@ void memcpy_priority_example(int test_count)
     kupl_event_destroy(event2);
     kupl_queue_destroy(queue1);
     kupl_queue_destroy(queue2);
-    printf("end -- %s\n", __func__);
 }

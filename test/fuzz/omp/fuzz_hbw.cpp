@@ -27,14 +27,12 @@ static int invalid_example()
 {
     if (kupl_hbw_check_available() == 0) {
         printf("HBW not detected, Skipping hbw fuzz function...\n");
-        printf("end -- %s\n", __func__);
         return FUZZ_ERROR;
     }
 
     kupl_hbw_set_policy(KUPL_HBW_POLICY_BIND);
     if (kupl_hbw_get_policy() != KUPL_HBW_POLICY_BIND) {
         printf("Policy setting unsuccessful, Error in fuzz test...\n");
-        printf("end -- %s\n", __func__);
         return FUZZ_ERROR;
     }
 
@@ -53,7 +51,6 @@ static int invalid_example()
 
 void hbw_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
 
     int invalid_fuzz = invalid_example();
@@ -63,6 +60,7 @@ void hbw_example(int test_count)
 
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         char *alloc_p;
         int alloc_size = *(int *)DT_SetGetNumberRange(&g_Element[cnt++], RANGE_HBW_SIZE_MIN,
@@ -78,5 +76,4 @@ void hbw_example(int test_count)
         kupl_hbw_free(alloc_p);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

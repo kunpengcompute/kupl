@@ -92,12 +92,19 @@ int kupl_hbw_init()
     }
 
     global_hbw_policy = KUPL_HBW_POLICY_BIND;
-    numa_bitmask_free(node_cpumask);
-    return ret;
+    goto hbw_init_out;
 
 hbw_init_err:
-    numa_bitmask_free(node_cpumask);
     kupl_hbw_fini();
+
+hbw_init_out:
+    // numa_get_mems_allowed() returns a newly allocated bitmask on every call, so it must be freed here.
+    if (kupl_likely(numa_available_node != nullptr)) {
+        numa_bitmask_free(numa_available_node);
+    }
+    if (kupl_likely(node_cpumask != nullptr)) {
+        numa_bitmask_free(node_cpumask);
+    }
     return ret;
 }
 
@@ -108,17 +115,13 @@ int kupl_hbw_get_closest_numa_id(int numa_id)
 
 int kupl_hbw_check_available(void)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return KUPL_ERROR;
-    }
+    KUPL_ENSURE_INITED(KUPL_ERROR);
     return hbw_available;
 }
 
 int kupl_hbw_verify(void *addr, size_t size, int flags)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return KUPL_ERROR;
-    }
+    KUPL_ENSURE_INITED(KUPL_ERROR);
     return kupl_hbw_verify_inner(addr, size, flags);
 }
 
@@ -199,9 +202,7 @@ kupl_hbw_policy_t kupl_hbw_get_policy(void)
 
 int kupl_hbw_set_policy(kupl_hbw_policy_t policy)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return KUPL_ERROR;
-    }
+    KUPL_ENSURE_INITED(KUPL_ERROR);
     if (policy != KUPL_HBW_POLICY_BIND) {
         return KUPL_ERROR;
     }
@@ -225,9 +226,7 @@ void *kupl_hbw_malloc_bind(size_t size)
 
 void *kupl_hbw_malloc(size_t size)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return nullptr;
-    }
+    KUPL_ENSURE_INITED(nullptr);
     if (size == 0) {
         kupl_error("Unable to alloc a 0 size memory in HBW");
         return nullptr;
@@ -271,5 +270,7 @@ void kupl_hbw_fini()
         numa_bitmask_free(hbw_node_mask);
         hbw_node_mask = nullptr;
     }
+    /* Without the mask the hbw allocators can not run, so stop advertising the feature. */
+    hbw_available = 0;
     return;
 }

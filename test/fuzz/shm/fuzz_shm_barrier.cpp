@@ -39,7 +39,6 @@ static int oob_allgather_callback(const void *sendbuf, void *recvbuf, int size, 
         case KUPL_SHM_DATATYPE_DOUBLE:
             return MPI_Allgather(sendbuf, size, MPI_DOUBLE, recvbuf, size, MPI_DOUBLE, (MPI_Comm)group);
         default:
-            fprintf(stderr, "not support datatype\n");
             return KUPL_ERROR;
     }
 }
@@ -51,7 +50,6 @@ static int oob_barrier_callback(void *group)
 
 void win_barrier_example(int test_count)
 {
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     int myid;
     int numprocs;
@@ -60,6 +58,7 @@ void win_barrier_example(int test_count)
     MPI_Comm_rank(comm, &myid);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         kupl_shm_oob_cb_t oob_cbs;
         kupl_shm_oob_cb_h oob_cbs_h = &oob_cbs;
         oob_cbs_h->oob_allgather = oob_allgather_callback;
@@ -88,5 +87,4 @@ void win_barrier_example(int test_count)
         kupl_shm_comm_destroy(kupl_comm);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

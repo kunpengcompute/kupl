@@ -27,22 +27,14 @@ typedef struct kupl_sdma_req {
 
 typedef struct kupl_sdma_async {
     sdma_request_t request;
-    int chn_index;
+    kupl_sdma_chn_h chn;
 } kupl_sdma_async_t;
 
 int kupl_memcpy_init(void);
 
 void kupl_memcpy_fini(void);
 
-void *kupl_get_sdma_chn(void);
-
 int kupl_sdma_wait_req(kupl_queue_h queue, sdma_request_t *request);
-/**
- * @brief Check whether sdma memcpy func is inited
- *
- * @return sdma_memcpy_func_init
- */
-bool kupl_get_sdma_memcpy_func_init(void);
 
 int kupl_sdma_wait_event(kupl_event_h event);
 

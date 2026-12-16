@@ -10,6 +10,10 @@
  * See the Mulan PSL v2 for more details.
  */
 #include "gtest/gtest.h"
+#include <unistd.h>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include "kupl.h"
 
 static void task_inc(void *args)
@@ -24,7 +28,7 @@ static void task_void(void *args)
 
 static void task_delay(void *args)
 {
-    sleep(1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
 class test_queue_event : public testing::Test {
@@ -172,6 +176,30 @@ TEST_F(test_queue_event, kupl_queue_submit)
     ASSERT_TRUE(ret == KUPL_ERROR);
 }
 
+TEST_F(test_queue_event, kupl_queue_submit_empty_egroup)
+{
+    /*
+     * An empty egroup has no master executor. Submitting with it must not hand the KUPL_EXECUTOR_ID_MAX
+     * sentinel to the scheduler as tb->executor_id, which is used as a queue index (it used to go out
+     * of bounds before kupl_egroup_master_eid() started rejecting empty egroups).
+     */
+    auto empty_egroup = kupl_egroup_create(nullptr, 0);
+    ASSERT_TRUE(empty_egroup != nullptr);
+
+    kupl_queue_item_desc_t desc = {
+        .field_mask = KUPL_QUEUE_ITEM_DESC_FIELD_EGROUP,
+        .func = task_void,
+        .args = nullptr,
+        .egroup = empty_egroup,
+    };
+    int ret = kupl_queue_submit(q1_, &desc);
+    ASSERT_TRUE(ret == KUPL_OK);
+    ret = kupl_queue_wait(q1_);
+    ASSERT_TRUE(ret == KUPL_OK);
+
+    kupl_egroup_destroy(empty_egroup);
+}
+
 TEST_F(test_queue_event, kupl_event_create_destroy)
 {
     auto event = kupl_event_create();
@@ -314,4 +342,59 @@ TEST_F(test_queue_event, kupl_queue_wait_all)
 
     int ret = kupl_queue_wait_all();
     ASSERT_TRUE(ret == KUPL_OK);
+}
+
+struct queue_map_state {
+    std::atomic<int> flag{0};
+    std::atomic<int> seen{-1};
+};
+
+static void task_map_set_flag(void *args)
+{
+    auto state = (queue_map_state *)args;
+    usleep(100 * 1000);
+    state->flag.store(1);
+}
+
+static void task_map_read_flag(void *args)
+{
+    auto state = (queue_map_state *)args;
+    state->seen.store(state->flag.load());
+}
+
+TEST_F(test_queue_event, kupl_queue_acquire_map)
+{
+    int num_executors = kupl_get_num_executors();
+    int concurrency = kupl_get_max_concurrency();
+    int groups = concurrency > 0 ? num_executors / concurrency : 1;
+    if (groups <= 0) {
+        groups = 1;
+    }
+
+    auto queue1 = kupl_queue_acquire(1);
+    ASSERT_TRUE(queue1 != nullptr);
+    auto queue2 = kupl_queue_acquire(2);
+    ASSERT_TRUE(queue2 != nullptr);
+
+    queue_map_state state;
+    kupl_queue_item_desc_t desc = {
+        .field_mask = 0,
+        .func = task_map_set_flag,
+        .args = &state,
+    };
+    ASSERT_TRUE(kupl_queue_submit(queue1, &desc) == KUPL_OK);
+    desc.func = task_map_read_flag;
+    ASSERT_TRUE(kupl_queue_submit(queue2, &desc) == KUPL_OK);
+
+    // waiting the queue 2 waits the actual queue, which holds the work of both queues when they are mapped to one
+    ASSERT_TRUE(kupl_queue_wait(queue2) == KUPL_OK);
+    if (groups == 1) {
+        // the queues are mapped to one actual queue, so the tasks are serialized by its last_event
+        ASSERT_TRUE(state.flag.load() == 1);
+        ASSERT_TRUE(state.seen.load() == 1);
+    } else {
+        // the queues are mapped to different actual queues, waiting the queue 2 covers only the task of the queue 2
+        ASSERT_TRUE(kupl_queue_wait_all() == KUPL_OK);
+        ASSERT_TRUE(state.flag.load() == 1);
+    }
 }

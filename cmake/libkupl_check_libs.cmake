@@ -76,20 +76,3 @@ function(libkupl_check_xpmem LIB_PATH KUPL_USE_XPMEM KUPL_XPMEM_LIB)
     endif()
     message(FATAL_ERROR "-- KUPL_BUILD_WITH_XPMEM is a invalid path")
 endfunction()
-
-function(libkupl_check_hwloc LIB_PATH KUPL_HWLOC_LIB)
-    if (IS_DIRECTORY ${LIB_PATH})
-        find_file(HWLOC_HEADER_FOUND NAMES hwloc.h HINTS ${LIB_PATH}/include)
-        find_library(HWLOC_LIB_FOUND
-            NAMES hwloc libhwloc
-            HINTS ${LIB_PATH}/lib
-        )
-        if (HWLOC_HEADER_FOUND AND HWLOC_LIB_FOUND)
-            include_directories(${LIB_PATH}/include)
-            link_directories(${LIB_PATH}/lib)
-            set(KUPL_HWLOC_LIB ${HWLOC_LIB_FOUND} PARENT_SCOPE)
-            return()
-        endif()
-    endif()
-    message(FATAL_ERROR "-- KUPL_BUILD_WITH_HWLOC is a invalid path")
-endfunction()

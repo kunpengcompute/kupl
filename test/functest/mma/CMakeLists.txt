@@ -18,11 +18,14 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} --rtlib=compiler-rt")
 endif()
 
+# 优先解析 src 下 mma 头文件，避免 gcov 记录 install 路径导致覆盖率被过滤
+include_directories(BEFORE ${KUPL_PROJ_PATH}/src)
+
 file(GLOB_RECURSE TEST_MMA_FILES *.cpp)
 
 add_executable(test_mma_main ${TEST_MMA_FILES})
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    target_link_options(test_mma_main PRIVATE --unwindlib=libunwind)
+    target_link_options(test_mma_main PRIVATE -lgcc_s)
 endif()
 target_link_libraries(test_mma_main
     -Wl,--start-group

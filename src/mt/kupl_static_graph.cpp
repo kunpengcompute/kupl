@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 #include "kupl_static_graph.h"
+#include <exception>
 #include "core/kupl_core.h"
 #include "executor/backend/kupl_executor_backend.h"
 #include "executor/kupl_executor_group.h"
@@ -20,9 +21,7 @@
 
 kupl_sgraph_h kupl_sgraph_create()
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return nullptr;
-    }
+    KUPL_ENSURE_INITED(nullptr);
     int geid = kupl_get_executor_num();
     auto sgraph = (kupl_sgraph_h)kupl_memory_alloc(sizeof(kupl_sgraph_t), geid);
     if (kupl_unlikely(sgraph == nullptr)) {
@@ -72,7 +71,7 @@ kupl_sgraph_node_h kupl_sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_d
             },
         .kind = KUPL_TASK_KIND_COMM_STATIC,
         .inplace = nullptr,
-        .udata_size = 0,
+        .udata = kupl::udata_none(),
     };
 
     kupl_task_t *task = kupl_task_init(&task_param, geid);
@@ -152,16 +151,41 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
     }
     int geid = kupl_get_executor_num();
 
-    kupl_task_h task = (kupl_task_h)kupl_memory_alloc(sizeof(kupl_task_t) + sizeof(lambda_func_data), geid);
+    /*
+     * A local spec keeps the allocation size, the destructor hook and the udata_init() check derived from one
+     * single type, so a mismatch between them is impossible.
+     */
+    kupl_udata_spec_t spec = kupl::udata_spec<lambda_func_data>();
+    kupl_task_h task = (kupl_task_h)kupl_memory_alloc(sizeof(kupl_task_t) + spec.size, geid);
     if (kupl_unlikely(task == nullptr)) {
         kupl_warn("task init failed");
         return nullptr;
     }
     task->tb.ref = 1;
+    /* kupl_tb_init() does not set the state, and the allocation above is not zeroed. */
+    KUPL_ATOMIC_ST(&task->tb.state, KUPL_TB_STATE_INIT);
+    /*
+     * The payload does not exist yet: the copy below is the only step that can fail, and it either starts the
+     * callable's lifetime or leaves the block untouched. Until then the block is plain bytes, so a failure path
+     * must release it as such (kupl_memory_free, not kupl_task_cleanup: gnode and tb.name are not built yet).
+     */
+    task->udata_destroy = nullptr;
+    lambda_func_data *data = nullptr;
+    try {
+        /* One copy, directly into the block: no staged temporary and no move to swing the callable across. */
+        data = kupl::udata_init<lambda_func_data>(task->udata, spec, func);
+    } catch (const std::exception &e) {
+        kupl_error("sgraph_add_node lambda copy failed: %s", e.what());
+        kupl_memory_free(task, geid);
+        return nullptr;
+    } catch (...) {
+        kupl_error("sgraph_add_node lambda copy failed: unknown exception");
+        kupl_memory_free(task, geid);
+        return nullptr;
+    }
+    /* The callable is live in udata[] now, so the hook can release it when the last reference goes away. */
+    task->udata_destroy = spec.destroy;
 
-    lambda_func_data *data = reinterpret_cast<lambda_func_data *>(task->udata);
-    memset((void *)data, 0, sizeof(lambda_func_data));
-    data->func = func;
     desc->func = lambda_func;
     desc->args = data;
 
@@ -184,7 +208,7 @@ kupl_sgraph_node_h sgraph_add_node(kupl_sgraph_h sgraph, kupl_sgraph_node_desc_t
                                         .sgraph = sgraph,
                                         .count = &sgraph->task_count,
                                     }};
-    kupl_tb_init(&task->tb, &task_param.super, geid);
+    kupl_tb_init(&task->tb, &task_param.super);
     task->kind = KUPL_TASK_KIND_COMM_STATIC;
     task->tb.ops = &task_ops;
     if (KUPL_ERROR == kupl_gnode_init(task->gnode)) {

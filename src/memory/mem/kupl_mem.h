@@ -12,6 +12,8 @@
 #ifndef KUPL_MEM_H
 #define KUPL_MEM_H
 
+#include "kupl.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -19,6 +21,20 @@ extern "C" {
 int kupl_mem_init();
 
 void kupl_mem_fini();
+
+/*
+ * Complete a queued mem operation.
+ *
+ * kupl_queue_submit() fails only before enqueueing the item, so a non-KUPL_OK submit_ret means the task
+ * would never run and the operation would stay half done. The task is then executed here, after draining
+ * the queue to keep it ordered after the work already queued on it.
+ *
+ * @param [in] queue        the queue the item was submitted to
+ * @param [in] args         the task arguments, passed through to task as is
+ * @param [in] task         the task that completes the operation
+ * @param [in] submit_ret   the result of kupl_queue_submit()
+ */
+void kupl_mem_run_if_not_enqueued(kupl_queue_h queue, void *args, void (*task)(void *), int submit_ret);
 
 #ifdef __cplusplus
 }

@@ -12,13 +12,15 @@
 #include "gtest/gtest.h"
 #include "kupl.h"
 #include <omp.h>
+#include <chrono>
+#include <thread>
 
 static size_t len = 1024;
 
 static void task_priority(void *args)
 {
     int count = *(int*)args;
-    sleep(1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
     printf("priority: %d \n", count);
 }
 

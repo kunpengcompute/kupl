@@ -54,7 +54,12 @@ typedef struct kupl_event {
     std::vector<kupl_queue_h> *q_set;
 } kupl_event_t;
 
-kupl_event_h kupl_event_create_with_udata(size_t udata_size);
+/*
+ * @param udata  the block that follows the event task: its size and how to destroy what is placed in it. Use
+ *               kupl::udata_spec<T>() for a T initialised in place, kupl::udata_raw(size) for plain bytes and
+ *               kupl::udata_none() when the event carries no payload.
+ */
+kupl_event_h kupl_event_create_with_udata(kupl_udata_spec_t udata);
 
 int kupl_event_init(kupl_event_h event, kupl_queue_h queue, kupl_tb_desc_t *task_desc, kupl_event_type_t type);
 
@@ -65,6 +70,13 @@ void kupl_event_set_status(kupl_event_h event, kupl_event_status_t status);
 void kupl_event_ref(kupl_event_h event);
 
 void kupl_event_deref(kupl_event_h event);
+
+/*
+ * @brief Detach the event from every queue it was submitted to.
+ * @note Total function: it must stay safe for a partially initialized event without a queue set, which is
+ * what the error path of kupl_event_create_with_udata() relies on.
+ */
+void kupl_remove_event_in_queue(kupl_event_h event);
 
 void kupl_event_submit(kupl_event_t *event, kupl_event_t *last_event);
 

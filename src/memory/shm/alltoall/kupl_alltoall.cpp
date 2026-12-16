@@ -9,7 +9,9 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
  */
+#include <cstddef>
 #include "kupl_alltoall.h"
+#include "utils/debug/kupl_overflow.h"
 static int do_alltoall_with_linear_read(kupl_shm_request_h request)
 {
     const char *sendbuf = (const char *)request->args.args_t.alltoall.sendbuf;
@@ -25,7 +27,9 @@ static int do_alltoall_with_linear_read(kupl_shm_request_h request)
     int count = request->args.args_t.alltoall.sendcount;
     void *mysend_base;
     kupl_shm_win_query(send_win, rank, &mysend_base);
-    int diff = static_cast<int>(sendbuf - (char *)mysend_base);
+    ptrdiff_t diff = sendbuf - (const char *)mysend_base;
+    size_t bytes;
+    kupl_mul_overflow_or_return((size_t)count, (size_t)type_size, &bytes, KUPL_ERROR);
 
     kupl_shm_fence(send_win);
     for (int i = 0; i < comm_size; i++) {
@@ -36,9 +40,13 @@ static int do_alltoall_with_linear_read(kupl_shm_request_h request)
             kupl_warn("query send_rank recvbuf failed");
             return KUPL_ERROR;
         }
-        char *src_ptr = (char *)recv_rank_sendbuf + diff + count * rank * type_size;
-        char *dst_ptr = recvbuf + count * recv_rank * type_size;
-        ret = kupl_memcpy(dst_ptr, src_ptr, (size_t)(count * type_size));
+        size_t src_offset;
+        size_t dst_offset;
+        kupl_mul_overflow_or_return((size_t)rank, bytes, &src_offset, KUPL_ERROR);
+        kupl_mul_overflow_or_return((size_t)recv_rank, bytes, &dst_offset, KUPL_ERROR);
+        char *src_ptr = (char *)recv_rank_sendbuf + diff + src_offset;
+        char *dst_ptr = recvbuf + dst_offset;
+        ret = kupl_memcpy(dst_ptr, src_ptr, bytes);
         if (ret != 0) {
             kupl_warn("kupl memcpy failed");
             return KUPL_ERROR;
@@ -64,20 +72,26 @@ static int do_alltoall_with_linear_write(kupl_shm_request_h request)
     int count = request->args.args_t.alltoall.sendcount;
     void *myrecv_base;
     kupl_shm_win_query(recv_win, rank, &myrecv_base);
-    int diff = static_cast<int>(recvbuf - (char *)myrecv_base);
+    ptrdiff_t diff = recvbuf - (char *)myrecv_base;
+    size_t bytes;
+    kupl_mul_overflow_or_return((size_t)count, (size_t)type_size, &bytes, KUPL_ERROR);
 
     kupl_shm_fence(recv_win);
     for (int i = 0; i < comm_size; i++) {
         send_rank = (rank + i) % comm_size;
-        char *src_ptr = const_cast<char *>(sendbuf) + count * send_rank * type_size;
+        size_t src_offset;
+        size_t dst_offset;
+        kupl_mul_overflow_or_return((size_t)send_rank, bytes, &src_offset, KUPL_ERROR);
+        kupl_mul_overflow_or_return((size_t)rank, bytes, &dst_offset, KUPL_ERROR);
+        char *src_ptr = const_cast<char *>(sendbuf) + src_offset;
         void *send_rank_recvbuf;
         ret = kupl_shm_win_query(recv_win, send_rank, &send_rank_recvbuf);
         if (ret != 0) {
             kupl_warn("query send_rank recvbuf failed");
             return KUPL_ERROR;
         }
-        char *dst_ptr = (char *)send_rank_recvbuf + diff + count * rank * type_size;
-        ret = kupl_memcpy(dst_ptr, src_ptr, (size_t)(count * type_size));
+        char *dst_ptr = (char *)send_rank_recvbuf + diff + dst_offset;
+        ret = kupl_memcpy(dst_ptr, src_ptr, bytes);
         if (ret != 0) {
             kupl_warn("kupl memcpy failed");
             return KUPL_ERROR;

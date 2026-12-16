@@ -48,12 +48,12 @@ static void *sched_create()
     if (kupl_unlikely(sched == nullptr)) {
         return nullptr;
     }
-    sched->slot = (executor_slot_t *)kupl_calloc((size_t)kupl_get_num_executors(), sizeof(executor_slot_t));
+    sched->slot = (executor_slot_t *)kupl_calloc((size_t)kupl_get_num_executors_inner(), sizeof(executor_slot_t));
     if (sched->slot == nullptr) {
         sched_cleanup(sched);
         return nullptr;
     }
-    sched->slot_num = kupl_get_num_executors();
+    sched->slot_num = kupl_get_num_executors_inner();
     return sched;
 }
 
@@ -78,16 +78,18 @@ static int sched_add_tb(void *_sched, kupl_taskbase_t *tb)
     return KUPL_OK;
 }
 
-static kupl_taskbase_t *sched_get_tb(void *_sched, kupl_compute_place_t cp)
+static kupl_taskbase_t *sched_get_tb(void *_sched)
 {
-    (void)cp;
     sched_data_t *sched = (sched_data_t *)_sched;
     static thread_local int own_eid = kupl_get_executor_num();
-    if (kupl_unlikely(own_eid == KUPL_EIDCID_INIT)) {
+    if (kupl_unlikely(own_eid < 0 || own_eid >= sched->slot_num)) {
         kupl_error("invoke KUPL functions on threads not managed by KUPL");
         return nullptr;
     }
 
+    if (kupl_unlikely(active_levels >= KUPL_BARRIER_MAX_LEVELS)) {
+        return nullptr;
+    }
     kupl::FlagBarrier &barrier = kupl::FlagBarrier::getInstance(active_levels);
     if (barrier.arrive(own_eid)) {
         return sched->slot[own_eid].tb;

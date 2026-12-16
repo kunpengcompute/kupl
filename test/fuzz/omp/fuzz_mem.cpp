@@ -44,11 +44,11 @@ void mem_coverage()
 
 void mem_pthread(int test_count)
 {
-    printf("start -- %s\n", __func__);
     mem_coverage();
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         auto copyinFlag = *(kupl_mem_copyin_flag_t*)DT_SetGetNumberEnum(&g_Element[cnt++], copyinFlagInit, copyinFlagTable, copyinFlagCount, (char *)"copyinFlag");
         auto copyoutFlag = *(kupl_mem_copyout_flag_t*)DT_SetGetNumberEnum(&g_Element[cnt++], copyoutFlagInit, copyoutFlagTable, copyoutFlagCount, (char *)"copyoutFlag");
@@ -61,5 +61,4 @@ void mem_pthread(int test_count)
         kupl_queue_wait(queue);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

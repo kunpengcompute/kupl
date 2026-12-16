@@ -93,6 +93,28 @@ TEST(test_memory_inner, kupl_mlock)
     kupl_mlock_boundary_test(512);
 }
 
+TEST(test_memory_inner, kupl_mlock_too_large)
+{
+    /* Trigger the lazy init so the pin map has been created before it is queried. */
+    (void)kupl_get_num_executors();
+    if (!kupl_get_sdma_mpool_func_init()) {
+        GTEST_SKIP() << "sdma pinning is not available on this machine";
+    }
+
+    void *buffer = malloc(1024);
+    ASSERT_TRUE(buffer != nullptr);
+
+    /*
+     * kupl_sdma_pin_umem() takes the length as uint32_t, so a larger count must be rejected instead of
+     * being truncated: a truncated pin would leave mem_info->size larger than the pinned range and
+     * make kupl_memory_is_pinned() report a false positive.
+     */
+    int ret = kupl_mlock(buffer, (size_t)UINT32_MAX + 1);
+    EXPECT_EQ(ret, KUPL_ERROR);
+
+    free(buffer);
+}
+
 void kupl_munlock_twice(size_t sz)
 {
     void *buffer = malloc(sz);

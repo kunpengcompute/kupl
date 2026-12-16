@@ -92,6 +92,13 @@ kupl_egroup_h kupl_get_current_egroup();
 
 static kupl_always_inline int kupl_egroup_master_eid(kupl_egroup_h egroup)
 {
+    /*
+     * An empty egroup has no master executor: min_eid still holds KUPL_EXECUTOR_ID_MAX here, and
+     * leaking that sentinel as an executor id would index the scheduler queues out of bounds.
+     */
+    if (egroup->cur.size == 0) {
+        return KUPL_EXECUTOR_DEFAULT;
+    }
     return static_cast<int>(egroup->cur.min_eid);
 }
 

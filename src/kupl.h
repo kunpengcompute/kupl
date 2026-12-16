@@ -766,7 +766,8 @@ kupl_export bool kupl_mem_is_present(void *ddr_addr);
  * @brief pin the page table of the buffer
  *
  * @param [in] buffer     the buffer need to pin
- * @param [in] count      the size of the buffer
+ * @param [in] count      the size of the buffer, must not exceed UINT32_MAX because the sdma pin
+ *                        interface takes a 32-bit length
  *
  * @return                KUPL_OK for success
  */
@@ -911,12 +912,19 @@ typedef struct kupl_queue_item_desc {
  *
  * @param [in] queue    The queue to execute the kernel
  * @param [in] desc     The description of the kernel that will be submited
- * @return int          Return KUPL_OK for success
+ * @return int          Return KUPL_OK for success; KUPL_ERROR only when the item was neither enqueued
+ *                      nor executed, so the caller still owns the work
  */
 kupl_export int kupl_queue_submit(kupl_queue_h queue, kupl_queue_item_desc_t *desc);
 
 /**
  * @brief   Create queue with index
+ *
+ * The work submitted on the queue is serialized with the queues which share one executor group: the submit and the
+ * wait map the queue to the actual queue computed from the current kernel concurrency.
+ *
+ * kupl_queue_wait_event() and kupl_event_record() are not supported on the queues acquired by index, they enqueue on
+ * the given handle and are not ordered after the work submitted on the actual queue.
  *
  * @param [in] index    The index of queue to create
  * @return kupl_queue_h         Return the handler of queue
@@ -1115,6 +1123,11 @@ kupl_export int kupl_shm_comm_size(kupl_shm_comm_h comm, int *size);
  *
  * @param [in] request           the request to start
  * @return int                   start result, 0 for success, -1 for error
+ *
+ * @note On failure this function releases @p request (including its shm windows and list node),
+ *       so the caller must not call kupl_shm_request_free() again for the same request.
+ *       On success the caller still owns @p request and must release it with
+ *       kupl_shm_request_free() after kupl_shm_request_wait().
  */
 kupl_export int kupl_shm_request_start(kupl_shm_request_h request);
 

@@ -1054,15 +1054,34 @@ kupl_egroup_h egroup_create(int start_eid, int executors_num)
 static void task_pf_in_parallel(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)
 {
     if (tid == 0) {
-        kupl_parallel_for(&desc1, loop_func, nullptr);
+        int ret = kupl_parallel_for(&desc1, loop_func, nullptr);
+        EXPECT_EQ(ret, KUPL_OK);
     } else if (tid == 8) {
-        kupl_parallel_for(&desc2, loop_func, nullptr);
+        int ret = kupl_parallel_for(&desc2, loop_func, nullptr);
+        EXPECT_EQ(ret, KUPL_OK);
     }
     if (tid < 8) {
         kupl_egroup_barrier(egroup_a);
     } else {
         kupl_egroup_barrier(egroup_b);
     }
+}
+
+static inline void loop_func_null_egroup(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)
+{
+    kupl_egroup_barrier(nullptr);
+}
+
+static void task_pf_in_parallel_null_egroup(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)
+{
+    if (tid == 0) {
+        int ret = kupl_parallel_for(&desc1, loop_func_null_egroup, nullptr);
+        EXPECT_EQ(ret, KUPL_OK);
+    } else if (tid == 8) {
+        int ret = kupl_parallel_for(&desc2, loop_func_null_egroup, nullptr);
+        EXPECT_EQ(ret, KUPL_OK);
+    }
+    kupl_egroup_barrier(nullptr);
 }
 
 TEST(test_ult_pf, kupl_pf_in_parallel)
@@ -1095,11 +1114,20 @@ TEST(test_ult_pf, kupl_pf_in_parallel)
         .policy = KUPL_LOOP_POLICY_STATIC
     };
 
-    kupl_parallel_for(&desc, task_pf_in_parallel, nullptr);
+    int ret = kupl_parallel_for(&desc, task_pf_in_parallel, nullptr);
+    EXPECT_EQ(ret, KUPL_OK);
 
     kupl_egroup_destroy(g_egroup);
     kupl_egroup_destroy(egroup_a);
     kupl_egroup_destroy(egroup_b);
+
+    desc.egroup = nullptr;
+    desc1.egroup = nullptr;
+    desc2.egroup = nullptr;
+    desc1.range = nullptr;
+    desc2.range = nullptr;
+    ret = kupl_parallel_for(&desc, task_pf_in_parallel_null_egroup, nullptr);
+    EXPECT_EQ(ret, KUPL_OK);
 }
 
 TEST(test_ult_pf, kupl_parallel_for_err)
@@ -1129,7 +1157,7 @@ TEST(test_ult_pf, kupl_parallel_for_err)
 
     desc4.concurrency = 10000;
     ret = kupl_parallel_for(&desc4, task_int_loop_1D, &count);
-    EXPECT_EQ(ret, KUPL_ERROR);
+    EXPECT_EQ(ret, KUPL_OK);
     desc4.concurrency = 4;
 
     range4.nd_range[DIM_0].lower = range4.nd_range[DIM_0].upper + 1;
@@ -1342,4 +1370,128 @@ TEST(test_ult_pf, kupl_parallel_for_lambda_invalid)
                       KUPL_PARALLEL_FOR_DESC_FIELD_POLICY;
     ret = kupl::parallel_for(&desc, [](const kupl_nd_range_t *nd_range, const int tid, const int tnum) {});
     EXPECT_EQ(ret, KUPL_ERROR);
+}
+
+static void task_barrier_wait(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)
+{
+    (void)nd_range;
+    (void)args;
+    (void)tid;
+    (void)tnum;
+    kupl_egroup_barrier(nullptr);
+}
+
+TEST(test_ult_pf, kupl_parallel_for_egroup_barrier_concurrency_change)
+{
+    kupl_nd_range_t range;
+    KUPL_1D_RANGE_INIT(range, 0, 32);
+
+    int concurrency = kupl_get_num_executors();
+    if (concurrency > 8) {
+        concurrency = 8;
+    }
+
+    kupl_parallel_for_desc_t desc_single = {
+        .field_mask = KUPL_PARALLEL_FOR_DESC_FIELD_DEFAULT,
+        .range = &range,
+        .egroup = nullptr,
+        .concurrency = 1,
+        .policy = KUPL_LOOP_POLICY_STATIC
+    };
+    int ret = kupl_parallel_for(&desc_single, task_barrier_wait, nullptr);
+    EXPECT_EQ(ret, KUPL_OK);
+
+    kupl_parallel_for_desc_t desc_multi = {
+        .field_mask = KUPL_PARALLEL_FOR_DESC_FIELD_DEFAULT,
+        .range = &range,
+        .egroup = nullptr,
+        .concurrency = concurrency,
+        .policy = KUPL_LOOP_POLICY_STATIC
+    };
+    ret = kupl_parallel_for(&desc_multi, task_barrier_wait, nullptr);
+    EXPECT_EQ(ret, KUPL_OK);
+}
+
+static inline void task_record_executor(kupl_nd_range_t *nd_range, void *args, int tid, int tnum)
+{
+    std::atomic<int> *exec_eid = (std::atomic<int> *)args;
+    exec_eid->store(kupl_get_executor_num());
+}
+
+static inline void task_record_executor_reduce(kupl_nd_range_t *nd_range, void *args, int tid, int tnum,
+                                               kupl_reduce_args_t *rd_args)
+{
+    std::atomic<int> *exec_eid = (std::atomic<int> *)args;
+    exec_eid->store(kupl_get_executor_num());
+    *(int *)rd_args->items[0].buffer += 1;
+}
+
+TEST(test_ult_pf, kupl_parallel_for_concurrency_1_offload_to_egroup)
+{
+    int num_executors = kupl_get_num_executors();
+    if (num_executors < 6) {
+        GTEST_SKIP() << "need at least 6 executors, got " << num_executors;
+    }
+    kupl_nd_range_t range;
+    KUPL_1D_RANGE_INIT(range, 0, 100);
+    int executors[] = {2, 3, 4, 5};
+    kupl_egroup_h eg = kupl_egroup_create(executors, sizeof(executors) / sizeof(int));
+    kupl_parallel_for_desc_t desc = {
+        .field_mask = KUPL_PARALLEL_FOR_DESC_FIELD_DEFAULT,
+        .range = &range,
+        .egroup = eg,
+        .concurrency = 1,
+        .policy = KUPL_LOOP_POLICY_STATIC
+    };
+    std::atomic<int> exec_eid(-1);
+    int ret = kupl_parallel_for(&desc, task_record_executor, &exec_eid);
+    EXPECT_EQ(ret, KUPL_OK);
+    EXPECT_EQ(exec_eid.load(), 2);
+    kupl_egroup_destroy(eg);
+}
+
+TEST(test_ult_pf, kupl_parallel_for_reduce_concurrency_1_offload_to_egroup)
+{
+    int num_executors = kupl_get_num_executors();
+    if (num_executors < 6) {
+        GTEST_SKIP() << "need at least 6 executors, got " << num_executors;
+    }
+    kupl_nd_range_t range;
+    KUPL_1D_RANGE_INIT(range, 0, 10);
+    int executors[] = {2, 3, 4, 5};
+    kupl_egroup_h eg = kupl_egroup_create(executors, sizeof(executors) / sizeof(int));
+    kupl_parallel_for_desc_t desc = {
+        .field_mask = KUPL_PARALLEL_FOR_DESC_FIELD_DEFAULT,
+        .range = &range,
+        .egroup = eg,
+        .concurrency = 1,
+        .policy = KUPL_LOOP_POLICY_STATIC
+    };
+    std::atomic<int> exec_eid(-1);
+    int sum = 0;
+    kupl_reduce_item_t param[1] = {{.buffer = &sum, .type = KUPL_DATATYPE_INT, .op = KUPL_RD_ADD}};
+    kupl_reduce_args_t rd_args = {.num = 1, .items = param};
+    int ret = kupl_parallel_for_reduce(&desc, task_record_executor_reduce, &exec_eid, &rd_args);
+    EXPECT_EQ(ret, KUPL_OK);
+    EXPECT_EQ(exec_eid.load(), 2);
+    EXPECT_EQ(sum, 1);
+    kupl_egroup_destroy(eg);
+}
+
+TEST(test_ult_pf, kupl_parallel_for_concurrency_1_default_egroup_local)
+{
+    int master_eid = kupl_get_executor_num();
+    kupl_nd_range_t range;
+    KUPL_1D_RANGE_INIT(range, 0, 100);
+    kupl_parallel_for_desc_t desc = {
+        .field_mask = KUPL_PARALLEL_FOR_DESC_FIELD_DEFAULT,
+        .range = &range,
+        .egroup = nullptr,
+        .concurrency = 1,
+        .policy = KUPL_LOOP_POLICY_STATIC
+    };
+    std::atomic<int> exec_eid(-1);
+    int ret = kupl_parallel_for(&desc, task_record_executor, &exec_eid);
+    EXPECT_EQ(ret, KUPL_OK);
+    EXPECT_EQ(exec_eid.load(), master_eid);
 }

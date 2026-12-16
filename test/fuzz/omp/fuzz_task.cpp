@@ -26,10 +26,10 @@ void task_wait_example(int test_count)
         executors_bak[i] = 1;
     }
     char name_bak[NAME_LEN] = "00000";
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int cnt = 0;
         int *executors_real = (int*)DT_SetGetBlob(&g_Element[cnt++], EGROUP_NUM_MAX * sizeof(int),
                                                   EGROUP_NUM_MAX * sizeof(int), (char*)executors_bak);
@@ -85,5 +85,4 @@ void task_wait_example(int test_count)
         kupl_egroup_destroy(egroup);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
 }

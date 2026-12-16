@@ -35,6 +35,15 @@ static int g_sched_use_yield, g_sched_init_yield_count;
 
 int kupl_sched_init()
 {
+    /*
+     * A second init must not create another scheduler, overwrite g_sched and leak the first one, nor run
+     * the plugin load/unload pair again. Init and fini are serialized by kupl::Init, so a plain flag is
+     * enough here. The flag is cleared in kupl_sched_fini() so a later init after fini still works.
+     */
+    if (g_sched_inited) {
+        return KUPL_OK;
+    }
+
     if (kupl_unlikely(kupl_sched_plugin_load() != KUPL_OK)) {
         return kupl_log_error_return(ERROR, "Load sched plugin failed");
     }
@@ -92,6 +101,7 @@ void kupl_sched_fini()
     kupl_sched_cleanup(g_sched_expand);
     g_sched_expand = nullptr;
     kupl_sched_plugin_unload();
+    g_sched_inited = false;
     return;
 }
 
@@ -107,10 +117,11 @@ kupl_sched_t *kupl_get_global_sched_expand()
 
 kupl_sched_t *kupl_sched_create(const char *plugin_name)
 {
-    kupl_sched_t *sched = (kupl_sched_t *)kupl_calloc(1, sizeof(kupl_sched_t));
+    kupl_sched_t *sched = (kupl_sched_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(kupl_sched_t));
     if (kupl_unlikely(sched == nullptr)) {
         return nullptr;
     }
+    new (sched) kupl_sched_t{};
 
     /** sched plugin initialize */
     if (kupl_unlikely(kupl_sched_plugin_find(plugin_name, &sched->plugin, &sched->plugin_property) != KUPL_OK)) {
@@ -128,6 +139,7 @@ kupl_sched_t *kupl_sched_create(const char *plugin_name)
     return sched;
 
 err_free:
+    sched->~kupl_sched_t();
     kupl_safe_free(sched);
     return nullptr;
 }
@@ -153,6 +165,7 @@ void kupl_sched_cleanup(kupl_sched_t *sched)
         sched->plugin.cleanup(sched->plugin_sched);
     }
 
+    sched->~kupl_sched_t();
     kupl_safe_free(sched);
 }
 
@@ -197,9 +210,8 @@ int kupl_sched_add_ult(kupl_sched_t *sched, kupl_ult_t *ult)
 
 int kupl_sched_execute_tb(kupl_sched_t *sched)
 {
-    static kupl_compute_place_t cp;
     PROFILE_CODE_COND_START(sched_get_taskbase, (tb != nullptr));
-    kupl_taskbase_t *tb = sched->plugin.get_tb(sched->plugin_sched, cp);
+    kupl_taskbase_t *tb = sched->plugin.get_tb(sched->plugin_sched);
     PROFILE_CODE_COND_END(sched_get_taskbase, (tb != nullptr));
     if (tb == nullptr) {
         kupl_sched_yield();

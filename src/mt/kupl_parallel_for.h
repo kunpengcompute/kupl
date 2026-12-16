@@ -24,6 +24,7 @@ extern "C" {
 #endif
 
 #define KUPL_PARALLEL_MAX_ACTIVE_LEVEL 2
+#define KUPL_PF_CACHE_LINE 128
 extern thread_local int active_levels;
 
 using kupl_pf_t = struct kupl_pf;
@@ -43,7 +44,7 @@ typedef union kupl_reduce_data {
     std::complex<float> fc;
     std::complex<double> dc;
     void *p;
-} kupl_reduce_data_t KUPL_ALIGN(128);
+} kupl_reduce_data_t KUPL_ALIGN(KUPL_PF_CACHE_LINE);
 
 struct kupl_pf {
     int master_eid;
@@ -56,7 +57,7 @@ struct kupl_pf {
     struct aligned_index {
         KUPL_ATOMIC_INT64 value;
         int64_t target;
-    } KUPL_ALIGN(128);
+    } KUPL_ALIGN(KUPL_PF_CACHE_LINE);
     aligned_index *chunk_index;
     int64_t total_chunks;
     range_chunk_t chunk_info[KUPL_MAX_DIM_SIZE];

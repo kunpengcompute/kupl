@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include "common/fuzz_common.h"
 
+static const int ZERO = 0;
 static const int ONE = 1;
 static const int TWO = 2;
 
@@ -47,10 +48,10 @@ void egroup_example(int test_count)
     kupl_egroup_destroy(egroup_one);
     kupl_egroup_destroy(egroup_two);
 
-    printf("start -- %s\n", __func__);
     DT_Enable_Leak_Check(0, 0);
     DT_FUZZ_START(0, test_count, (char *)__func__, 0)
     {
+        fuzz_progress_tick();
         int *executors_0 = (int*)DT_SetGetBlob(&g_Element[0], EGROUP_NUM_MAX * sizeof(int),
                                                EGROUP_NUM_MAX * sizeof(int), (char *)executors_bak_0);
         int *executors_1 = (int*)DT_SetGetBlob(&g_Element[1], EGROUP_NUM_MAX * sizeof(int),
@@ -66,5 +67,18 @@ void egroup_example(int test_count)
         kupl_egroup_destroy(egroup_1);
     }
     DT_FUZZ_END();
-    printf("end -- %s\n", __func__);
+}
+
+void proc_bind_example(int test_count)
+{
+    DT_Enable_Leak_Check(0, 0);
+    DT_FUZZ_START(0, test_count, (char *)__func__, 0)
+    {
+        fuzz_progress_tick();
+        int cnt = 0;
+        int proc_bind = *(int*)DT_SetGetNumberRange(&g_Element[cnt++], ZERO,
+                                             ZERO, TWO);
+        kupl_push_proc_bind((kupl_proc_bind_t)proc_bind);
+    }
+    DT_FUZZ_END();
 }

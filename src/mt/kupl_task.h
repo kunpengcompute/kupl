@@ -15,6 +15,7 @@
 #include "kupl.h"
 #include "mt/kupl_taskbase.h"
 #include "mt/kupl_dag.h"
+#include "tools/struct/kupl_udata.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,14 +35,35 @@ typedef struct kupl_task {
     kupl_taskbase_t tb;
     kupl_task_kind_t kind;
     kupl_gnode_t gnode;
+    /*
+     * How to destroy what lives in udata[], nullptr for a block that holds plain bytes.
+     *
+     * It is armed by whoever knows the payload type, and not always at the same moment:
+     * kupl_task_create_with_udata() and kupl_task_init() arm it from the spec they are handed, when the block is
+     * allocated, while a caller that constructs its payload afterwards (kupl::graph_submit,
+     * kupl::sgraph_add_node) arms it once udata_init() has returned. A task can therefore carry an armed hook
+     * whose payload does not exist yet: it must not be released in that window - build the payload first, or
+     * clear the hook, as kupl_event_create_with_udata()'s error path does. Must not throw: it runs on the
+     * release path.
+     *
+     * Only the hook is kept here: the block size is needed once, when the owner is allocated, and travels in
+     * kupl_task_param_t::udata. Keeping the whole kupl_udata_spec_t per task instead grows every task by 8 bytes -
+     * including the ones that carry no payload at all. That matters: a task is 160 bytes here, and 160 plus a
+     * 32-byte std::function payload is exactly the last size that still fits the 192-byte fast bin of the memory
+     * pool. One field more and every lambda node is served from the 256-byte bin, a third more memory per node.
+     */
+    void (*udata_destroy)(void *) noexcept;
     char udata[];
 } kupl_task_t;
+
+/* udata starts right after the task, so it is aligned exactly like the task itself. */
+static_assert(sizeof(kupl_task_t) % KUPL_UDATA_ALIGN == 0, "task udata is not aligned for its payload");
 
 typedef struct kupl_task_param {
     kupl_tb_param_t super;
     kupl_task_kind_t kind;
     kupl_task_t *inplace;
-    size_t udata_size;
+    kupl_udata_spec_t udata;
 } kupl_task_param_t;
 
 kupl_task_h kupl_task_init(kupl_task_param_t *param, int geid);
@@ -61,6 +83,9 @@ static kupl_always_inline void kupl_task_deref(kupl_taskbase_t *tb, int geid)
     }
     kupl_task_h task = (kupl_task_h)tb;
     if (KUPL_ATOMIC_SUB_RLX(&tb->ref, 1) == 1) {
+        if (task->udata_destroy != nullptr) {
+            task->udata_destroy(task->udata);
+        }
         if (task->tb.name != nullptr) {
             kupl_free_inner(task->tb.name);
             task->tb.name = nullptr;
@@ -82,11 +107,13 @@ static kupl_always_inline bool kupl_static_task_check(kupl_taskbase_t *tb)
 
 kupl_task_h kupl_task_create();
 
-kupl_task_h kupl_task_create_with_udata(size_t udata_size);
+kupl_task_h kupl_task_create_with_udata(kupl_udata_spec_t udata);
 
 void kupl_task_cleanup(kupl_task_h task);
 
 int kupl_task_wait(kupl_task_h task);
+
+kupl_egroup_h kupl_task_get_current_egroup();
 
 #ifdef __cplusplus
 }

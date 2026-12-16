@@ -127,9 +127,7 @@ static kupl_mem_t *mem_query(void *ddr, ptrdiff_t &offset)
 
 bool kupl_mem_is_present(void *ddr)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return false;
-    }
+    KUPL_ENSURE_INITED(false);
     if (kupl_unlikely(ddr == nullptr)) {
         kupl_error("kupl_mem_is_present invalid params ddr: %p", ddr);
         return false;
@@ -145,9 +143,7 @@ bool kupl_mem_is_present(void *ddr)
 
 void *kupl_mem_query(void *ddr)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return nullptr;
-    }
+    KUPL_ENSURE_INITED(nullptr);
     if (kupl_unlikely(ddr == nullptr)) {
         kupl_warn("kupl_mem_query invalid params ddr: %p", ddr);
         return nullptr;
@@ -288,11 +284,19 @@ static void copyin_task(void *args)
     }
 }
 
+void kupl_mem_run_if_not_enqueued(kupl_queue_h queue, void *args, void (*task)(void *), int submit_ret)
+{
+    if (kupl_likely(submit_ret == KUPL_OK)) {
+        return;
+    }
+    kupl_warn("queue submit failed, run the mem operation synchronously, queue %p", queue);
+    (void)kupl_queue_wait(queue);
+    task(args);
+}
+
 int kupl_mem_copyin(void *ddr, size_t size, kupl_mem_copyin_flag_t flag, kupl_queue_h queue)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return KUPL_ERROR;
-    }
+    KUPL_ENSURE_INITED(KUPL_ERROR);
     if (kupl_unlikely(ddr == nullptr || size == 0)) {
         kupl_warn("kupl_mem_copyin invalid params ddr: %p, size: %lu, queue: %p", ddr, size, queue);
         return KUPL_ERROR;
@@ -321,7 +325,9 @@ int kupl_mem_copyin(void *ddr, size_t size, kupl_mem_copyin_flag_t flag, kupl_qu
         .name = "copyin_task",
         .args_size = sizeof(args),
     };
-    return kupl_queue_submit(queue, &desc);
+    int ret = kupl_queue_submit(queue, &desc);
+    kupl_mem_run_if_not_enqueued(queue, &args, copyin_task, ret);
+    return args.ret;
 }
 
 static int mem_detach(kupl_mem_args_t *args)
@@ -399,9 +405,7 @@ static void copyout_task(void *args)
 
 int kupl_mem_copyout(void *ddr, size_t size, kupl_mem_copyout_flag_t flag, kupl_queue_h queue)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return KUPL_ERROR;
-    }
+    KUPL_ENSURE_INITED(KUPL_ERROR);
     if (kupl_unlikely(ddr == nullptr)) {
         kupl_warn("kupl_mem_copyout invalid params ddr: %p, size: %lu, queue: %p", ddr, size, queue);
         return KUPL_ERROR;
@@ -430,5 +434,7 @@ int kupl_mem_copyout(void *ddr, size_t size, kupl_mem_copyout_flag_t flag, kupl_
         .name = "copyout_task",
         .args_size = sizeof(args),
     };
-    return kupl_queue_submit(queue, &desc);
+    int ret = kupl_queue_submit(queue, &desc);
+    kupl_mem_run_if_not_enqueued(queue, &args, copyout_task, ret);
+    return args.ret;
 }

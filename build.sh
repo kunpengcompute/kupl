@@ -36,6 +36,9 @@ export ENABLE_KUPL_MMA="ON"
 export KUPL_BUILD_KIND="src"
 export KUPL_INSTALL_PATH="$KUPL_PROJ_PATH/install"
 export KUPL_GENERATOR="Unix Makefiles"
+if command -v ninja >/dev/null 2>&1; then
+    KUPL_GENERATOR="Ninja"
+fi
 
 function check_glibc()
 {
@@ -59,11 +62,12 @@ function build_src()
         -S ${source_path} -B ${build_path}              \
         -DCMAKE_C_COMPILER=${KUPL_C_COMPILER}           \
         -DCMAKE_CXX_COMPILER=${KUPL_CXX_COMPILER}       \
+        -DCMAKE_BUILD_TYPE=${KUPL_BUILD_TYPE}           \
+        -DCMAKE_INSTALL_PREFIX=${KUPL_INSTALL_PATH}     \
+        -DCMAKE_SUPPRESS_REGENERATION=ON                \
         -DENABLE_KUPL_PROFILE=${ENABLE_KUPL_PROFILE}    \
         -DENABLE_KUPL_TRACE=${ENABLE_KUPL_TRACE}        \
-        -DCMAKE_BUILD_TYPE=${KUPL_BUILD_TYPE}           \
-        -DKUPL_BUILD_KIND=${KUPL_BUILD_KIND}            \
-        -DCMAKE_INSTALL_PREFIX=${KUPL_INSTALL_PATH}
+        -DKUPL_BUILD_KIND=${KUPL_BUILD_KIND}
     cmake --build ${build_path} -j --target install
     check_glibc
 }
@@ -79,10 +83,12 @@ function build_test()
         -S ${source_path} -B ${build_path}              \
         -DCMAKE_C_COMPILER=$(which mpicc)               \
         -DCMAKE_CXX_COMPILER=$(which mpicxx)            \
-        -DENABLE_KUPL_MMA=${ENABLE_KUPL_MMA}            \
         -DCMAKE_BUILD_TYPE=${KUPL_BUILD_TYPE}           \
+        -DCMAKE_INSTALL_PREFIX=${KUPL_INSTALL_PATH}     \
+        -DCMAKE_SUPPRESS_REGENERATION=ON                \
         -DKUPL_BUILD_KIND=${KUPL_BUILD_KIND}            \
-        -DCMAKE_INSTALL_PREFIX=${KUPL_INSTALL_PATH}
+        -DKUPL_PROJ_PATH=${KUPL_PROJ_PATH}              \
+        -DENABLE_KUPL_MMA=${ENABLE_KUPL_MMA}
     cmake --build ${build_path} -j --target install
 }
 
@@ -97,10 +103,12 @@ function build_cida()
         -S ${source_path} -B ${build_path}              \
         -DCMAKE_C_COMPILER=$(which mpicc)               \
         -DCMAKE_CXX_COMPILER=$(which mpicxx)            \
-        -DENABLE_KUPL_MMA=${ENABLE_KUPL_MMA}            \
         -DCMAKE_BUILD_TYPE=Debug                        \
+        -DCMAKE_INSTALL_PREFIX=${KUPL_INSTALL_PATH}     \
+        -DCMAKE_SUPPRESS_REGENERATION=ON                \
         -DKUPL_BUILD_KIND=${KUPL_BUILD_KIND}            \
-        -DCMAKE_INSTALL_PREFIX=${KUPL_INSTALL_PATH}
+        -DKUPL_PROJ_PATH=${KUPL_PROJ_PATH}              \
+        -DENABLE_KUPL_MMA=${ENABLE_KUPL_MMA}
     cmake --build ${build_path} -j --target install
 }
 
@@ -116,7 +124,9 @@ function build_fuzz()
         -DCMAKE_C_COMPILER=$(which mpicc)               \
         -DCMAKE_CXX_COMPILER=$(which mpicxx)            \
         -DCMAKE_BUILD_TYPE=${KUPL_BUILD_TYPE}           \
-        -DCMAKE_INSTALL_PREFIX=${KUPL_INSTALL_PATH}
+        -DCMAKE_INSTALL_PREFIX=${KUPL_INSTALL_PATH}     \
+        -DCMAKE_SUPPRESS_REGENERATION=ON                \
+        -DENABLE_KUPL_MMA=${ENABLE_KUPL_MMA}
     cmake --build ${build_path} -j --target install
 }
 
@@ -210,9 +220,11 @@ function parse_args()
                 fi
                 ;;
             --build_ninja=*)
-                if [[ "${i#*=}" == "on" ]]; then
-                    KUPL_GENERATOR="Ninja"
-                fi
+                case "${i#*=}" in
+                    on)  KUPL_GENERATOR="Ninja" ;;
+                    off) KUPL_GENERATOR="Unix Makefiles" ;;
+                    *)   echo "invalid build_ninja: ${i#*=}"; exit 1 ;;
+                esac
                 ;;
             --enable_prof=*)
                 if [[ "${i#*=}" == "on" ]]; then

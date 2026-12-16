@@ -44,11 +44,24 @@ typedef enum kupl_places_proc_bind {
     KUPL_PLACES_PROC_BIND_TRUE
 } kupl_places_proc_bind_t;
 
-extern cpu_set_t full_mask;
-extern int g_num_places;
-extern cpu_set_t *g_places;
-extern int kupl_enable_display_affinity;
-extern kupl_places_proc_bind_t g_proc_bind;
+/**
+ * @brief Number of places computed by kupl_places_init(); 0 before init or after fini.
+ */
+int kupl_get_num_places(void);
+
+/**
+ * @brief Copy the CPU set of one place into @p cpuset.
+ *
+ * @param [in] place_id  place index, or KUPL_PLACES_DEFAULT for the full available CPU mask
+ * @param [out] cpuset   receives the CPU set of the place
+ * @return KUPL_OK, or KUPL_ERROR when cpuset is null or place_id is out of range
+ */
+int kupl_get_place_cpuset(int place_id, cpu_set_t *cpuset);
+
+/**
+ * @brief Apply the proc-bind policy parsed during places init.
+ */
+void kupl_apply_proc_bind(void);
 
 static kupl_always_inline int kupl_str_to_int(char const *str)
 {
@@ -69,7 +82,7 @@ static kupl_always_inline int kupl_str_to_int(char const *str)
     return result;
 }
 
-static kupl_always_inline int kupl_match_string(const char *token, char *buf, char **end)
+static kupl_always_inline int kupl_match_string(const char *token, const char *buf, const char **end)
 {
     while (*token && *buf) {
         char ct = *token, cb = *buf;
@@ -92,9 +105,20 @@ static kupl_always_inline int kupl_match_string(const char *token, char *buf, ch
     return 1;
 }
 
-void kupl_process_places_affinity();
+/**
+ * @brief Parse a place list into the global places array.
+ *
+ * The syntax is the OpenMP place list grammar: {proc-list}, num, place:count and place:count:stride.
+ * A negative stride walks the processor numbers downwards. A place is a set, so a processor that is
+ * listed twice is counted once; processors outside the machine or outside the current affinity are
+ * skipped with a warning, and a place left without any processor is dropped.
+ *
+ * @param [in] placelist  NUL terminated place list
+ * @return KUPL_OK, or KUPL_ERROR when placelist is null or the syntax is invalid
+ */
+int kupl_parse_places(const char *placelist);
 
-void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind);
+void kupl_process_places_affinity();
 
 int kupl_places_init();
 

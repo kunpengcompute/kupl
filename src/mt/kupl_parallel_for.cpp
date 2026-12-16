@@ -27,12 +27,67 @@
 
 thread_local int active_levels = 0;
 static int g_concurrency_default = 0;
-static kupl_egroup_h g_egroup = nullptr;
+static kupl_egroup_h *g_egroups = nullptr;
 static kupl_pf_t *g_pf = nullptr;
 static kupl_ult_t *g_ult = nullptr;
 static int max_active_levels;
 static int pf_num_thread;
 constexpr int KUPL_RD_NUM_MAX = 128;
+
+static kupl_egroup_h kupl_get_default_egroup(int num_threads, kupl_egroup_h egroup)
+{
+    // get the default egroup used by the current parallel for level when egroup is not set
+    if (num_threads < 1 || num_threads > pf_num_thread) {
+        return nullptr;
+    }
+    int geid = kupl_get_executor_num();
+    if (kupl_unlikely(geid < 0 || geid >= pf_num_thread)) {
+        return nullptr;
+    }
+    // the parent egroup is non-null when in nesting parallel
+    if (kupl_unlikely(egroup != nullptr)) {
+        int parent_size = (int)kupl_egroup_get_cur_size(egroup);
+        if (kupl_unlikely(parent_size == 0 || active_levels > max_active_levels)) {
+            return nullptr;
+        }
+        // num_threads is clamped to the parent size
+        // at max_active_levels, the egroup is serialized to a single executor
+        num_threads = (active_levels == max_active_levels) ? 1 : kupl_min(num_threads, parent_size);
+        int egroup_id = active_levels * pf_num_thread + geid;
+        if (g_egroups[egroup_id] != nullptr && (int)kupl_egroup_get_cur_size(g_egroups[egroup_id]) == num_threads) {
+            return g_egroups[egroup_id];
+        }
+        kupl_egroup_destroy(g_egroups[egroup_id]);
+        int executor[KUPL_EXECUTOR_ID_MAX];
+        int j = 0;
+        for (int i = geid; i <= (int)egroup->cur.max_eid; i++) {
+            if (j == num_threads) {
+                break;
+            }
+            if (CPU_ISSET(i, &(egroup)->cur.eid_set)) {
+                executor[j] = i;
+                j++;
+            }
+        }
+        num_threads = j;
+        if (kupl_unlikely(num_threads == 0)) {
+            return nullptr;
+        }
+        g_egroups[egroup_id] = kupl_egroup_create(executor, num_threads);
+        return g_egroups[egroup_id];
+    }
+    // the parent egroup is null when not in nesting parallel, use global egroup
+    if (g_egroups[geid] != nullptr && (int)kupl_egroup_get_cur_size(g_egroups[geid]) == num_threads) {
+        return g_egroups[geid];
+    }
+    kupl_egroup_destroy(g_egroups[geid]);
+    int executor[KUPL_EXECUTOR_ID_MAX];
+    for (int i = 0; i < num_threads; i++) {
+        executor[i] = (geid + i) % pf_num_thread;
+    }
+    g_egroups[geid] = kupl_egroup_create(executor, num_threads);
+    return g_egroups[geid];
+}
 
 static kupl_always_inline kupl_graph_h kupl_pf_graph_get()
 {
@@ -475,7 +530,7 @@ static kupl_always_inline int kupl_task_policy_impl(kupl_pf_t &pf, SetupFunc set
                 .super = {.type = KUPL_TB_TYPE_TASK, .user_desc = &user_desc, .graph = graph, .count = &task_cnt_ref},
                 .kind = KUPL_TASK_KIND_COMM_DYNAMIC,
                 .inplace = nullptr,
-                .udata_size = sizeof(kupl_task_args_t)};
+                .udata = kupl::udata_raw(sizeof(kupl_task_args_t))};
             kupl_task_h task = kupl_task_init(&task_param, geid);
             if (kupl_unlikely(task == nullptr)) {
                 kupl_error("task create failed");
@@ -524,12 +579,13 @@ static void kupl_loop_func(void *args)
     static thread_local int geid = kupl_get_executor_num();
     int master_eid = g_pf[current_active_levels * pf_num_thread + geid].master_eid;
     auto &pf = g_pf[current_active_levels * pf_num_thread + master_eid];
+    kupl_egroup_h egroup_original = g_ult[geid].tb.egroup;
     g_ult[geid].tb.egroup = pf.egroup;
 
     int tid = static_cast<int>(pf.egroup->cur.eid2lid[geid]);
     pf.policy_func(range, pf, tid, pf.num_threads);
 
-    g_ult[geid].tb.egroup = nullptr;
+    g_ult[geid].tb.egroup = egroup_original;
     auto &barrier = kupl::FlagBarrier::getInstance(current_active_levels);
     barrier.leave(pf.egroup, pf.num_threads, master_eid);
     if (pf.post_func) {
@@ -621,9 +677,10 @@ static int kupl_omp_parallel(kupl_pf_t &pf)
     for (int i = 0; i < pf.num_threads; ++i) {
         active_levels++;
         int geid = kupl_get_executor_num();
+        kupl_egroup_h egroup_original = g_ult[geid].tb.egroup;
         g_ult[geid].tb.egroup = pf.egroup;
         pf.policy_func(local_range, pf, i, pf.num_threads);
-        g_ult[geid].tb.egroup = nullptr;
+        g_ult[geid].tb.egroup = egroup_original;
         active_levels--;
     }
 
@@ -655,17 +712,9 @@ static kupl_always_inline int kupl_parallel_for_check(kupl_parallel_for_desc_t *
         }
     }
 
-    // set egroup if egroup is null
-    if (desc->egroup == nullptr) {
-        auto current_egroup = kupl_get_current_egroup();
-        if (current_egroup == nullptr) {
-            desc->egroup = g_egroup;
-        } else {
-            desc->egroup = current_egroup;
-        }
-    } else {
-        auto egroup = desc->egroup;
-        uint32_t egroup_size = egroup->cur.size;
+    // egroup is resolved by kupl_parallel_for_resolve later; just validate an explicit egroup here
+    if (desc->egroup != nullptr) {
+        uint32_t egroup_size = desc->egroup->cur.size;
         if (egroup_size == 0) {
             return kupl_log_error_return(ERROR, "Invalid egroup size: %u", egroup_size);
         }
@@ -674,7 +723,12 @@ static kupl_always_inline int kupl_parallel_for_check(kupl_parallel_for_desc_t *
         desc->concurrency = g_concurrency_default;
     } else {
         int num_threads = desc->concurrency;
-        if (num_threads <= 0 || num_threads > kupl_get_num_executors()) {
+        int num_executors = kupl_get_num_executors();
+        if (num_threads > num_executors) {
+            kupl_warn("concurrency %d exceeds number of executors %d, will be limited to the number of executors.",
+                      num_threads, num_executors);
+        }
+        if (num_threads <= 0) {
             return kupl_log_error_return(ERROR, "Invalid num_threads: %d", num_threads);
         }
     }
@@ -703,34 +757,43 @@ static kupl_always_inline int kupl_parallel_for_num_threads(kupl_parallel_for_de
         }
         num_threads = (int)kupl_min((int64_t)num_threads, total_chunks);
     }
-    num_threads = kupl_min(num_threads, (int)kupl_egroup_get_cur_size(egroup));
+    if (egroup != nullptr) {
+        num_threads = kupl_min(num_threads, (int)kupl_egroup_get_cur_size(egroup));
+    }
     num_threads = kupl_min(num_threads, kupl_get_kernel_concurrency_inner());
     KUPL_PTRACE_END(KUPL_PTRACE_PARALLEL_FOR_NUM_THREADS);
     return num_threads;
 }
 
+static kupl_always_inline int kupl_parallel_for_resolve(kupl_parallel_for_desc_t *desc, kupl_egroup_h &egroup,
+                                                        int &num_threads)
+{
+    // explicit egroup, or inherit the egroup of the enclosing region (read-only, desc is not modified)
+    egroup = (desc->egroup != nullptr) ? desc->egroup : kupl_task_get_current_egroup();
+    if (egroup != nullptr) {
+        num_threads = kupl_parallel_for_num_threads(desc, egroup);
+        return KUPL_OK;
+    }
+    // default egroup: num_threads is decided first, then the egroup matching it is used
+    num_threads = kupl_parallel_for_num_threads(desc, nullptr);
+    egroup = kupl_get_default_egroup(num_threads, kupl_ult_get_current_egroup());
+    if (kupl_unlikely(egroup == nullptr)) {
+        return kupl_log_error_return(ERROR, "get global egroup failed: num_threads=%d", num_threads);
+    }
+    num_threads = (int)kupl_egroup_get_cur_size(egroup);
+    return KUPL_OK;
+}
+
 int kupl_parallel_for(kupl_parallel_for_desc_t *desc, kupl_pf_func_t func, void *args)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return KUPL_ERROR;
-    }
+    KUPL_ENSURE_INITED(KUPL_ERROR);
     if (kupl_unlikely(kupl_parallel_for_check(desc, (void *)func) == KUPL_ERROR)) {
         return KUPL_ERROR;
     }
-    auto egroup = desc->egroup;
-    int num_threads = kupl_parallel_for_num_threads(desc, egroup);
-    if (kupl_unlikely(active_levels >= max_active_levels || num_threads == 1 || kupl_is_expand_executor())) {
-        int master_eid = kupl_get_executor_num();
-        kupl_pf_t &pf = g_pf[active_levels * pf_num_thread + master_eid];
-        pf.num_threads = 1;
-        pf.master_eid = master_eid;
-        active_levels++;
-        auto ult = kupl_executor_get_pf_ult();
-        ult->tb.egroup = egroup;
-        func(desc->range, args, 0, 1);
-        ult->tb.egroup = nullptr;
-        active_levels--;
-        return KUPL_OK;
+    kupl_egroup_h egroup;
+    int num_threads;
+    if (kupl_unlikely(kupl_parallel_for_resolve(desc, egroup, num_threads) == KUPL_ERROR)) {
+        return KUPL_ERROR;
     }
     static thread_local int geid = kupl_get_executor_num();
     int master_eid;
@@ -738,6 +801,20 @@ int kupl_parallel_for(kupl_parallel_for_desc_t *desc, kupl_pf_func_t func, void 
         master_eid = geid;
     } else {
         master_eid = (int)egroup->cur.min_eid;
+    }
+    if (kupl_unlikely(active_levels >= max_active_levels || kupl_is_expand_executor() ||
+                      (num_threads == 1 && master_eid == geid))) {
+        kupl_pf_t &pf = g_pf[active_levels * pf_num_thread + master_eid];
+        pf.num_threads = 1;
+        pf.master_eid = master_eid;
+        active_levels++;
+        auto ult = kupl_executor_get_pf_ult();
+        kupl_egroup_h egroup_original = ult->tb.egroup;
+        ult->tb.egroup = egroup;
+        func(desc->range, args, 0, 1);
+        ult->tb.egroup = egroup_original;
+        active_levels--;
+        return KUPL_OK;
     }
     kupl_pf_t &pf = g_pf[active_levels * pf_num_thread + master_eid];
     // 1. set pf value
@@ -830,18 +907,25 @@ static kupl_always_inline int kupl_reduce_check(kupl_parallel_for_desc_t *desc, 
 int kupl_parallel_for_reduce(kupl_parallel_for_desc_t *desc, kupl_pf_reduce_func_t func, void *args,
                              kupl_reduce_args_t *rd_args)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return KUPL_ERROR;
-    }
+    KUPL_ENSURE_INITED(KUPL_ERROR);
     if (kupl_unlikely(kupl_reduce_check(desc, (void *)func, rd_args) == KUPL_ERROR)) {
         return KUPL_ERROR;
     }
-    auto egroup = desc->egroup;
-    int num_threads = kupl_parallel_for_num_threads(desc, egroup);
+    kupl_egroup_h egroup;
+    int num_threads;
+    if (kupl_unlikely(kupl_parallel_for_resolve(desc, egroup, num_threads) == KUPL_ERROR)) {
+        return KUPL_ERROR;
+    }
     static thread_local int geid = kupl_get_executor_num();
+    int master_eid;
+    if (CPU_ISSET(geid, &egroup->cur.eid_set)) {
+        master_eid = geid;
+    } else {
+        master_eid = (int)egroup->cur.min_eid;
+    }
 
     // quick path
-    if (kupl_unlikely(active_levels >= 1 || num_threads == 1)) {
+    if (kupl_unlikely(active_levels >= 1 || (num_threads == 1 && master_eid == geid))) {
         // prepare
         auto private_args = kupl_reduce_args_dup(rd_args);
         if (kupl_unlikely(private_args == nullptr)) {
@@ -854,12 +938,6 @@ int kupl_parallel_for_reduce(kupl_parallel_for_desc_t *desc, kupl_pf_reduce_func
         return KUPL_OK;
     }
 
-    int master_eid;
-    if (CPU_ISSET(geid, &egroup->cur.eid_set)) {
-        master_eid = geid;
-    } else {
-        master_eid = (int)egroup->cur.min_eid;
-    }
     kupl_pf_t &pf = g_pf[master_eid];
     // 1. set pf value
     pf.rd_func = func;
@@ -902,17 +980,13 @@ int kupl_parallel_for_reduce(kupl_parallel_for_desc_t *desc, kupl_pf_reduce_func
 
 bool kupl_in_parallel()
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return false;
-    }
+    KUPL_ENSURE_INITED(false);
     return active_levels != 0;
 }
 
 int kupl_get_thread_num()
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return 0;
-    }
+    KUPL_ENSURE_INITED(0);
     if (active_levels != 0) {
         int geid = kupl_get_executor_num();
         int master_eid = g_pf[(active_levels - 1) * pf_num_thread + geid].master_eid;
@@ -929,9 +1003,7 @@ int kupl_get_thread_num()
 
 int kupl_get_kernel_concurrency()
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return 1;
-    }
+    KUPL_ENSURE_INITED(1);
     if (active_levels != 0) {
         static thread_local int geid = kupl_get_executor_num();
         int master_eid = g_pf[(active_levels - 1) * pf_num_thread + geid].master_eid;
@@ -944,13 +1016,10 @@ int kupl_get_kernel_concurrency()
 
 static int kupl_global_egroup_create(int num_threads)
 {
-    // create global egroup
-    static int executor[KUPL_EXECUTOR_ID_MAX];
-    for (int i = 0; i < num_threads; i++) {
-        executor[i] = i;
-    }
-    g_egroup = kupl_egroup_create(executor, num_threads);
-    if (kupl_unlikely(g_egroup == nullptr)) {
+    // only allocate the egroup table here, each entry is created lazily by kupl_get_global_egroup
+    g_egroups =
+        (kupl_egroup_h *)kupl_calloc((size_t)num_threads * (KUPL_PARALLEL_MAX_ACTIVE_LEVEL + 1), sizeof(kupl_egroup_h));
+    if (kupl_unlikely(g_egroups == nullptr)) {
         return kupl_log_error_return(ERROR, "parallel for egroup create failed");
     }
     return KUPL_OK;
@@ -958,8 +1027,16 @@ static int kupl_global_egroup_create(int num_threads)
 
 static void kupl_global_egroup_destroy()
 {
-    kupl_egroup_destroy(g_egroup);
-    g_egroup = nullptr;
+    if (g_egroups == nullptr) {
+        return;
+    }
+    for (int i = 0; i < pf_num_thread * (KUPL_PARALLEL_MAX_ACTIVE_LEVEL + 1); i++) {
+        if (g_egroups[i] != nullptr) {
+            kupl_egroup_destroy(g_egroups[i]);
+        }
+    }
+    kupl_free_inner(g_egroups);
+    g_egroups = nullptr;
 }
 
 static void kupl_global_ult_fini()
@@ -1006,6 +1083,7 @@ static int kupl_global_ult_init(int num_threads)
             goto err;
         }
         kupl_executor_set_pf_ult(&g_ult[i], i);
+        g_ult[i].tb.egroup = nullptr;
     }
     return KUPL_OK;
 err:
@@ -1015,15 +1093,19 @@ err:
 
 int kupl_pf_init()
 {
-    pf_num_thread = kupl_get_num_executors();
+    pf_num_thread = kupl_get_num_executors_inner();
     g_concurrency_default = pf_num_thread;
     max_active_levels = kupl_config_get_value(KUPL_MAX_ACTIVE_LEVELS);
     if (max_active_levels <= 0 || max_active_levels > KUPL_PARALLEL_MAX_ACTIVE_LEVEL) {
         return kupl_log_error_return(WARN, "get incorrect max_active_levels value");
     }
-    g_pf = (kupl_pf_t *)kupl_calloc(sizeof(kupl_pf_t), (size_t)(pf_num_thread * KUPL_PARALLEL_MAX_ACTIVE_LEVEL));
+    g_pf = (kupl_pf_t *)kupl_aligned_alloc(
+        KUPL_PF_CACHE_LINE, sizeof(kupl_pf_t) * (size_t)(pf_num_thread * KUPL_PARALLEL_MAX_ACTIVE_LEVEL));
     if (kupl_unlikely(g_pf == nullptr)) {
         goto err;
+    }
+    for (size_t k = 0; k < (size_t)(pf_num_thread * KUPL_PARALLEL_MAX_ACTIVE_LEVEL); k++) {
+        new (g_pf + k) kupl_pf_t{};
     }
 
     for (int j = 0; j < KUPL_PARALLEL_MAX_ACTIVE_LEVEL; j++) {
@@ -1064,6 +1146,9 @@ void kupl_pf_fini()
                     kupl_memory_free(g_pf[j * pf_num_thread + i].rd_data, i);
                 }
             }
+        }
+        for (size_t k = 0; k < (size_t)(pf_num_thread * KUPL_PARALLEL_MAX_ACTIVE_LEVEL); k++) {
+            (g_pf + k)->~kupl_pf_t();
         }
         kupl_free_inner(g_pf);
         g_pf = nullptr;

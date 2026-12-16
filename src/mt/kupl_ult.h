@@ -30,6 +30,8 @@ typedef enum kupl_ult_kind {
 typedef struct kupl_ult {
     kupl_taskbase_t tb;
     kupl_ult_kind_t kind;
+    /* Reserved, never used: no allocation path puts anything here. Kept only so a future payload can be added
+     * without touching the layout; kupl_ult_deref() has no destructor hook yet. */
     char udata[];
 } kupl_ult_t;
 
@@ -74,6 +76,8 @@ kupl_ult_h kupl_ult_create(void);
 void kupl_ult_cleanup(kupl_ult_h ult);
 
 int kupl_ult_invoke(kupl_taskbase_t *tb);
+
+kupl_egroup_h kupl_ult_get_current_egroup();
 
 static const kupl_tb_ops_t ult_ops = {.ref = kupl_ult_ref, .deref = kupl_ult_deref, .invoke = kupl_ult_invoke};
 

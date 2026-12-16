@@ -17,6 +17,7 @@
 #include "utils/arch/kupl_atomic.h"
 #include "utils/arch/kupl_cache.h"
 #include "utils/lock/kupl_lock.h"
+#include "utils/sys/kupl_compiler.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,7 +32,19 @@ bool kupl_is_expand_executor(void);
 int kupl_get_local_executor_num(int eid);
 
 extern kupl_lock_t *g_executor_lock;
-extern int g_real_executor_count;
+
+/**
+ * @brief Get the planned executor count without triggering the lazy initialization.
+ *
+ * The count is resolved by kupl_executor_config_init() in the configuration phase, which runs
+ * right after places init, so modules that size per-executor tables (sched/queue/pf) can rely on
+ * it. The public API must use kupl_get_num_executors() instead.
+ */
+extern int g_planned_executor_count;
+static kupl_always_inline int kupl_get_num_executors_inner(void)
+{
+    return g_planned_executor_count;
+}
 
 typedef struct kupl_executor_base {
     int executor_id;
@@ -79,7 +92,13 @@ void kupl_executor_set_place_id(int place_id, int geid);
 
 int kupl_executor_get_place_id(int geid);
 
-void kupl_executor_count_init();
+/**
+ * @brief Resolve the executor count from KUPL_EXECUTOR_COUNT (0 means the number of places).
+ *
+ * Configuration phase only: no allocation and no threads. Must run after places init and before
+ * the modules which size their per-executor tables from the count.
+ */
+int kupl_executor_config_init(void);
 
 /**
  * @brief Initialize the executor module

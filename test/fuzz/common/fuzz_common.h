@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include "secodeFuzz.h"
 #include "kupl.h"
+#include "fuzz_progress.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,6 +37,7 @@ static const int FLAG_MIN = 0;
 static const int FLAG_MAX = 1;
 
 extern void egroup_example(int test_count);
+extern void proc_bind_example(int test_count);
 extern void parallel_for_static_example(int test_count);
 extern void parallel_for_dynamic_example(int test_count);
 extern void reduce_omp(int test_count);
@@ -63,6 +65,8 @@ extern void queue_priority_example(int test_count);
 extern void hbw_example(int test_count);
 extern void mma_base_example(int test_count);
 extern void copy_base_example(int test_count);
+extern void mma_32x32x2_example(int test_count);
+extern void tensor_base_example(int test_count);
 extern void mem_pthread(int test_count);
 
 typedef struct fuzz_cmd {

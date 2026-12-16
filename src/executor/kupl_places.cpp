@@ -11,17 +11,21 @@
  */
 #include "kupl_places.h"
 #include <numa.h>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include "utils/debug/kupl_assert.h"
 #include "executor/kupl_executor.h"
 #include "core/kupl_core.h"
 
 #define KUPL_PLACES_FILE_LENGTH 256
 #define KUPL_PLACES_BUFFER_LENGTH 16
-int kupl_enable_display_affinity = 0;
-cpu_set_t full_mask;
-cpu_set_t *g_places = nullptr;
-int g_num_places = 0;
-kupl_places_proc_bind_t g_proc_bind = KUPL_PLACES_PROC_BIND_TRUE;
+static cpu_set_t full_mask;
+static cpu_set_t *g_places = nullptr;
+static int g_num_places = 0;
+static kupl_places_proc_bind_t g_proc_bind = KUPL_PLACES_PROC_BIND_TRUE;
+
+static void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind);
 
 static void kupl_set_cores_places(int place_num)
 {
@@ -45,18 +49,21 @@ static int kupl_get_socket_id(int core_id)
 {
     char path[KUPL_PLACES_FILE_LENGTH];
     char buffer[KUPL_PLACES_BUFFER_LENGTH];
-    FILE *fp;
-    sprintf(path, "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", core_id);
-    fp = fopen(path, "r");
-    if (fp == nullptr) {
-        return -1;
-    }
-    if (fgets(buffer, sizeof(buffer), fp) == nullptr) {
+    int socket_id = -1;
+
+    snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", core_id);
+    FILE *fp = fopen(path, "r");
+    if (kupl_likely(fp != nullptr)) {
+        if (kupl_likely(fgets(buffer, sizeof(buffer), fp) != nullptr)) {
+            char *end = nullptr;
+            long parsed = strtol(buffer, &end, 10);
+            if (kupl_likely(end != buffer && parsed >= 0 && parsed <= INT_MAX)) {
+                socket_id = (int)parsed;
+            }
+        }
         fclose(fp);
-        return -1;
     }
-    fclose(fp);
-    return atoi(buffer);
+    return socket_id;
 }
 
 static int kupl_set_sockets_places(int place_num)
@@ -139,9 +146,6 @@ static int kupl_process_subplace_list(const char **scan, cpu_set_t *current_mask
         next = *scan;
         KUPL_SKIP_DIGITS(next);
         start = kupl_str_to_int(*scan);
-        if (start < 0) {
-            return KUPL_ERROR;
-        }
         *scan = next;
 
         // valid follow sets are ',' ':' and '}'
@@ -149,7 +153,8 @@ static int kupl_process_subplace_list(const char **scan, cpu_set_t *current_mask
         if (**scan == '}' || **scan == ',') {
             if ((start >= CPU_SETSIZE) || (!CPU_ISSET(start, &full_mask))) {
                 kupl_warn("invalid os proc id %d", start);
-            } else {
+            } else if (!CPU_ISSET(start, current_mask)) {
+                /* A place is a set: the same processor listed twice is counted once. */
                 CPU_SET(start, current_mask);
                 (*set_size)++;
             }
@@ -172,22 +177,24 @@ static int kupl_process_subplace_list(const char **scan, cpu_set_t *current_mask
         next = *scan;
         KUPL_SKIP_DIGITS(next);
         count = kupl_str_to_int(*scan);
-        if (count < 0) {
-            return KUPL_ERROR;
-        }
         *scan = next;
 
         // valid follow sets are ',' ':' and '}'
         KUPL_SKIP_WS(*scan);
         if (**scan == '}' || **scan == ',') {
-            for (i = 0; i < count; i++) {
-                if ((start >= CPU_SETSIZE) || (!CPU_ISSET(start, &full_mask))) {
+            for (i = 0; i < count && start < CPU_SETSIZE; i++, start++) {
+                if (!CPU_ISSET(start, &full_mask)) {
                     kupl_warn("invalid os proc id %d", start);
-                } else {
+                    continue;
+                }
+                if (!CPU_ISSET(start, current_mask)) {
+                    /* A place is a set: the same processor listed twice is counted once. */
                     CPU_SET(start, current_mask);
                     (*set_size)++;
                 }
-                start++;
+            }
+            if (i < count) {
+                kupl_warn("invalid os proc id %d", start);
             }
             if (**scan == '}') {
                 break;
@@ -215,29 +222,37 @@ static int kupl_process_subplace_list(const char **scan, cpu_set_t *current_mask
             }
             break;
         }
-        KUPL_SKIP_WS(*scan);
         if (**scan < '0' || **scan > '9') {
             return KUPL_ERROR;
         }
         next = *scan;
         KUPL_SKIP_DIGITS(next);
         stride = kupl_str_to_int(*scan);
-        if (stride < 0) {
-            return KUPL_ERROR;
-        }
         *scan = next;
         stride *= sign;
 
         // valid follow sets are ',' and '}'
         KUPL_SKIP_WS(*scan);
         if (**scan == '}' || **scan == ',') {
-            for (i = 0; i < count; i++) {
-                if ((start >= CPU_SETSIZE) || (!CPU_ISSET(start, &full_mask))) {
-                    kupl_warn("invalid os proc id %d", start);
-                } else {
-                    CPU_SET(start, current_mask);
+            /* A place is a set: walk start + i * stride with a 64-bit accumulator so a negative or a
+               saturated stride can not wrap, skip the ids outside the machine, and stop once the stride
+               can not bring the sequence back into range. */
+            int64_t proc = start;
+            for (i = 0; i < count; i++, proc += stride) {
+                if (proc < 0 || proc >= CPU_SETSIZE) {
+                    kupl_warn("invalid os proc id %lld", (long long)proc);
+                    if (stride == 0 || (stride > 0 && proc >= CPU_SETSIZE) || (stride < 0 && proc < 0)) {
+                        break;
+                    }
+                    continue;
+                }
+                if (!CPU_ISSET((int)proc, &full_mask)) {
+                    kupl_warn("invalid os proc id %d", (int)proc);
+                    continue;
+                }
+                if (!CPU_ISSET((int)proc, current_mask)) {
+                    CPU_SET((int)proc, current_mask);
                     (*set_size)++;
-                    start += stride;
                 }
             }
             if (**scan == '}') {
@@ -262,9 +277,7 @@ static int kupl_process_place(const char **scan, cpu_set_t *current_mask, int *s
         if (kupl_process_subplace_list(scan, current_mask, set_size) == KUPL_ERROR) {
             return KUPL_ERROR;
         }
-        if (**scan != '}') {
-            return KUPL_ERROR;
-        }
+        /* kupl_process_subplace_list() only returns KUPL_OK with *scan on the closing brace. */
         (*scan)++; // skip '}'
     } else if (**scan == '!') {
         (*scan)++; // skip '!'
@@ -278,12 +291,10 @@ static int kupl_process_place(const char **scan, cpu_set_t *current_mask, int *s
         next = *scan;
         KUPL_SKIP_DIGITS(next);
         int num = kupl_str_to_int(*scan);
-        if (num < 0) {
-            return KUPL_ERROR;
-        }
         if ((num >= CPU_SETSIZE) || (!CPU_ISSET(num, &full_mask))) {
             kupl_warn("invalid os proc id %d", num);
-        } else {
+        } else if (!CPU_ISSET(num, current_mask)) {
+            /* A place is a set: the same processor listed twice is counted once. */
             CPU_SET(num, current_mask);
             (*set_size)++;
         }
@@ -311,7 +322,7 @@ signed := num
 signed := + signed
 signed := - signed
 -----------------------------------------------------------------------------*/
-static int kupl_process_placelist(char *placelist)
+static int kupl_process_placelist(const char *placelist)
 {
     int i, j, count, stride, sign;
     const char *scan = placelist;
@@ -362,9 +373,6 @@ static int kupl_process_placelist(char *placelist)
         next = scan;
         KUPL_SKIP_DIGITS(next);
         count = kupl_str_to_int(scan);
-        if (count < 0) {
-            return KUPL_ERROR;
-        }
         scan = next;
 
         // valid follow sets are ',' ':' and EOL
@@ -392,7 +400,6 @@ static int kupl_process_placelist(char *placelist)
                 }
                 break;
             }
-            KUPL_SKIP_WS(scan);
             if (*scan < '0' || *scan > '9') {
                 return KUPL_ERROR;
             }
@@ -421,11 +428,12 @@ static int kupl_process_placelist(char *placelist)
                 if (!CPU_ISSET(j, &pre_mask)) {
                     continue;
                 }
-                if ((j + stride >= CPU_SETSIZE) || (j + stride < 0) || (!CPU_ISSET(j + stride, &full_mask))) {
-                    kupl_warn("invalid os proc id %d", j + stride);
+                int64_t target = (int64_t)j + stride;
+                if ((target < 0) || (target >= CPU_SETSIZE) || (!CPU_ISSET((int)target, &full_mask))) {
+                    kupl_warn("invalid os proc id %lld", (long long)target);
                     continue;
                 }
-                CPU_SET(j + stride, &current_mask);
+                CPU_SET((int)target, &current_mask);
                 set_size++;
             }
         }
@@ -446,16 +454,13 @@ static int kupl_process_placelist(char *placelist)
     return KUPL_OK;
 }
 
-void kupl_process_places_affinity()
+int kupl_parse_places(const char *placelist)
 {
-    char *placelist = strdup(kupl_config_get_value_str(KUPL_PLACES));
     if (kupl_unlikely(placelist == nullptr)) {
-        kupl_warn("cannot get KUPL_PLACES, using cores");
-        kupl_set_cores_places(CPU_SETSIZE);
-        return;
+        return KUPL_ERROR;
     }
-    char *scan = placelist;
-    char *next = scan;
+    const char *scan = placelist;
+    const char *next = scan;
     int match_place_type = 0;
 
     const char *place_type[] = {"cores", "sockets", "numa_domains"};
@@ -469,16 +474,16 @@ void kupl_process_places_affinity()
                 place_num = kupl_str_to_int(scan);
                 KUPL_SKIP_DIGITS(scan);
                 if (place_num == 0 || *scan != ')') {
-                    goto err;
+                    return KUPL_ERROR;
                 }
             } else if (*scan != '\0') {
-                goto err;
+                return KUPL_ERROR;
             }
             if (i == 0) {
                 kupl_set_cores_places(place_num);
             } else if (i == 1) {
                 if (kupl_set_sockets_places(place_num) == KUPL_ERROR) {
-                    goto err;
+                    return KUPL_ERROR;
                 }
             } else {
                 kupl_set_numa_places(place_num);
@@ -487,23 +492,58 @@ void kupl_process_places_affinity()
     }
 
     if (match_place_type == 0) {
-        if (kupl_process_placelist(placelist) == KUPL_ERROR) {
-            goto err;
-        }
+        return kupl_process_placelist(placelist);
+    }
+    return KUPL_OK;
+}
+
+void kupl_process_places_affinity()
+{
+    char *placelist = strdup(kupl_config_get_value_str(KUPL_PLACES));
+    if (kupl_unlikely(placelist == nullptr)) {
+        kupl_warn("cannot get KUPL_PLACES, using cores");
+        kupl_set_cores_places(CPU_SETSIZE);
+        return;
+    }
+    if (kupl_unlikely(kupl_parse_places(placelist) == KUPL_ERROR)) {
+        free(placelist);
+        g_num_places = 0;
+        kupl_warn("invalid KUPL_PLACES, using cores");
+        kupl_set_cores_places(CPU_SETSIZE);
+        return;
     }
     free(placelist);
-    return;
-err:
-    free(placelist);
-    g_num_places = 0;
-    kupl_warn("invalid KUPL_PLACES, using cores");
-    kupl_set_cores_places(CPU_SETSIZE);
+}
+
+int kupl_get_num_places(void)
+{
+    return g_num_places;
+}
+
+int kupl_get_place_cpuset(int place_id, cpu_set_t *cpuset)
+{
+    /* A null output buffer or a places module which is not initialized leaves nothing to report. */
+    if (kupl_unlikely(cpuset == nullptr || g_places == nullptr)) {
+        return KUPL_ERROR;
+    }
+    if (place_id == KUPL_PLACES_DEFAULT) {
+        *cpuset = full_mask;
+        return KUPL_OK;
+    }
+    if (kupl_unlikely(place_id < 0 || place_id >= g_num_places)) {
+        return KUPL_ERROR;
+    }
+    *cpuset = g_places[place_id];
+    return KUPL_OK;
+}
+
+void kupl_apply_proc_bind(void)
+{
+    kupl_set_proc_bind(g_proc_bind);
 }
 
 int kupl_places_init()
 {
-    kupl_enable_display_affinity = kupl_config_get_value(KUPL_DISPLAY_AFFINITY);
-
     g_places = (cpu_set_t *)kupl_calloc(static_cast<size_t>(CPU_SETSIZE), sizeof(cpu_set_t));
     if (kupl_unlikely(g_places == nullptr)) {
         return KUPL_ERROR;
@@ -523,7 +563,6 @@ int kupl_places_init()
 
     full_mask = cpuset;
     kupl_process_places_affinity();
-    kupl_executor_count_init();
     if (kupl_unlikely(g_num_places == 0)) {
         kupl_places_fini();
         return kupl_log_error_return(ERROR, "kupl places init failed");
@@ -547,16 +586,20 @@ void kupl_places_fini()
         return;
     }
     kupl_safe_free(g_places);
+    /* Drop the stale topology so a later init starts from a known state. */
+    CPU_ZERO(&full_mask);
+    g_num_places = 0;
 }
 
 static void kupl_set_insufficient_places()
 {
-    int places_per_exe = g_real_executor_count / g_num_places;
+    int executor_count = kupl_get_num_executors_inner();
+    int places_per_exe = executor_count / g_num_places;
     int places_count = 0;
-    int rem_places = g_real_executor_count - (places_per_exe * g_num_places);
+    int rem_places = executor_count - (places_per_exe * g_num_places);
     int place_id = 0;
     if (rem_places == 0) {
-        for (int i = 0; i < g_real_executor_count; ++i) {
+        for (int i = 0; i < executor_count; ++i) {
             kupl_executor_set_place_id(place_id, i);
             places_count++;
             if (places_count == places_per_exe) {
@@ -568,7 +611,7 @@ static void kupl_set_insufficient_places()
     }
     int gap = g_num_places / rem_places;
     int gap_count = gap;
-    for (int i = 0; i < g_real_executor_count; ++i) {
+    for (int i = 0; i < executor_count; ++i) {
         kupl_executor_set_place_id(place_id, i);
         places_count++;
         if ((places_count == places_per_exe) && rem_places && (gap_count == gap)) {
@@ -585,22 +628,23 @@ static void kupl_set_insufficient_places()
     }
 }
 
-void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind)
+static void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind)
 {
+    int executor_count = kupl_get_num_executors_inner();
     switch (proc_bind) {
         case KUPL_PLACES_PROC_BIND_FALSE:
-            for (int i = 0; i < g_real_executor_count; ++i) {
+            for (int i = 0; i < executor_count; ++i) {
                 kupl_executor_set_place_id(KUPL_PLACES_DEFAULT, i);
             }
             break;
         case KUPL_PLACES_PROC_BIND_MASTER:
-            for (int i = 0; i < g_real_executor_count; ++i) {
+            for (int i = 0; i < executor_count; ++i) {
                 kupl_executor_set_place_id(0, i);
             }
             break;
         case KUPL_PLACES_PROC_BIND_CLOSE:
-            if (g_num_places >= g_real_executor_count) {
-                for (int i = 0; i < g_real_executor_count; ++i) {
+            if (g_num_places >= executor_count) {
+                for (int i = 0; i < executor_count; ++i) {
                     kupl_executor_set_place_id(i, i);
                 }
             } else {
@@ -609,10 +653,10 @@ void kupl_set_proc_bind(kupl_places_proc_bind_t proc_bind)
             break;
         case KUPL_PLACES_PROC_BIND_TRUE:
         case KUPL_PLACES_PROC_BIND_SPREAD:
-            if (g_num_places >= g_real_executor_count) {
+            if (g_num_places >= executor_count) {
                 double current = 0;
-                double spacing = (double)(g_num_places + 1) / (double)g_real_executor_count;
-                for (int i = 0; i < g_real_executor_count; ++i) {
+                double spacing = (double)(g_num_places + 1) / (double)executor_count;
+                for (int i = 0; i < executor_count; ++i) {
                     int first = (int)current;
                     int last = (int)(current + spacing) - 1;
                     if (last >= g_num_places) {
@@ -644,9 +688,7 @@ static inline void task_set_executor_affinity(kupl_nd_range_t *nd_range, void *a
 
 void kupl_push_proc_bind(kupl_proc_bind_t proc_bind)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return;
-    }
+    KUPL_ENSURE_INITED_VOID();
 
     if (g_proc_bind == KUPL_PLACES_PROC_BIND_FALSE) {
         return;

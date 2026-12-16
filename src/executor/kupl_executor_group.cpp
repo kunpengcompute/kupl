@@ -15,6 +15,8 @@
 #include "core/kupl_core.h"
 #include "executor/kupl_executor.h"
 #include "executor/backend/kupl_executor_backend.h"
+#include "mt/kupl_task.h"
+#include "mt/kupl_ult.h"
 #include "utils/arch/kupl_atomic.h"
 #include "mt/barrier/kupl_barrier.h"
 #include "utils/sys/kupl_compiler.h"
@@ -22,9 +24,7 @@
 
 kupl_egroup_h kupl_egroup_create(int *executors, int executors_num)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return nullptr;
-    }
+    KUPL_ENSURE_INITED(nullptr);
     int num_executors = kupl_get_num_executors();
     if (kupl_unlikely((executors_num > KUPL_EXECUTOR_ID_MAX) || (executors_num > num_executors) ||
                       (executors_num < 0))) {
@@ -203,22 +203,16 @@ static kupl_always_inline uint32_t kupl_egroup_get_local_id(kupl_egroup_h group)
 
 kupl_egroup_h kupl_get_current_egroup()
 {
-    kupl_taskbase_t *current_tb = kupl_executor_get_current_tb();
-    if (kupl_likely(current_tb != nullptr)) {
-        return current_tb->egroup;
+    kupl_egroup_h egroup = kupl_task_get_current_egroup();
+    if (kupl_likely(egroup != nullptr)) {
+        return egroup;
     }
-    auto ult = kupl_executor_get_pf_ult();
-    if (kupl_likely(ult != nullptr)) {
-        return ult->tb.egroup;
-    }
-    return nullptr;
+    return kupl_ult_get_current_egroup();
 }
 
 void kupl_egroup_barrier(kupl_egroup_h egroup)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return;
-    }
+    KUPL_ENSURE_INITED_VOID();
     if (egroup == nullptr) {
         egroup = kupl_get_current_egroup();
     }
@@ -243,9 +237,7 @@ void kupl_egroup_barrier(kupl_egroup_h egroup)
 
 void kupl_egroup_fork_barrier(kupl_egroup_h egroup)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return;
-    }
+    KUPL_ENSURE_INITED_VOID();
     if (egroup == nullptr) {
         egroup = kupl_get_current_egroup();
     }
@@ -265,9 +257,7 @@ void kupl_egroup_fork_barrier(kupl_egroup_h egroup)
 
 void kupl_egroup_join_barrier(kupl_egroup_h egroup)
 {
-    if (!g_core_inited && kupl_init() == KUPL_ERROR) {
-        return;
-    }
+    KUPL_ENSURE_INITED_VOID();
     if (egroup == nullptr) {
         egroup = kupl_get_current_egroup();
     }

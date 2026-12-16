@@ -21,6 +21,7 @@
 #include "utils/arch/kupl_atomic.h"
 #include "utils/config/kupl_config.h"
 #include "utils/lock/kupl_lock.h"
+#include "utils/debug/kupl_assert.h"
 #include "tools/struct/kupl_vector.h"
 #include "tools/struct/kupl_list.h"
 
@@ -82,7 +83,7 @@ static kupl_always_inline void queue_cleanup(queue_t *queue)
 
 static kupl_always_inline queue_t *queue_create(int size)
 {
-    queue_t *queue = (queue_t *)kupl_malloc_inner(sizeof(queue_t));
+    queue_t *queue = (queue_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(queue_t));
     if (queue == nullptr) {
         return nullptr;
     }
@@ -217,7 +218,7 @@ static kupl_always_inline bool parse_place(char *_str, cpu_set_t *eid_set)
         parse_place_single(str, eid_set);
     }
 
-    int num_executors = kupl_get_num_executors();
+    int num_executors = kupl_get_num_executors_inner();
     cpu_set_t sys_eid_set;
     CPU_ZERO(&sys_eid_set);
     for (int eid = 0; eid < num_executors; eid++) {
@@ -276,10 +277,11 @@ static kupl_always_inline void place_queue_cleanup(place_queue_t *queue)
 
 static kupl_always_inline place_queue_t *place_queue_create(int size, char *affinity)
 {
-    place_queue_t *queue = (place_queue_t *)kupl_calloc(sizeof(place_queue_t), 1);
+    place_queue_t *queue = (place_queue_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(place_queue_t));
     if (queue == nullptr) {
         return nullptr;
     }
+    memset(queue, 0, sizeof(place_queue_t));
     queue->queue_cnt = cal_place_queue_cnt(affinity);
     if (queue->queue_cnt <= 0) {
         return queue;
@@ -287,7 +289,8 @@ static kupl_always_inline place_queue_t *place_queue_create(int size, char *affi
     cpu_set_t *eid_set = nullptr;
 
     // parse affinity
-    queue->eid_set = (cpu_set_t *)kupl_malloc_inner((size_t)queue->queue_cnt * sizeof(cpu_set_t));
+    queue->eid_set =
+        (cpu_set_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, (size_t)queue->queue_cnt * sizeof(cpu_set_t));
     if (queue->eid_set == nullptr) {
         goto error;
     }
@@ -302,10 +305,11 @@ static kupl_always_inline place_queue_t *place_queue_create(int size, char *affi
         }
         token = strtok_r(nullptr, "|", &save);
     }
-    queue->qs = (queue_t **)kupl_calloc((size_t)queue->queue_cnt, sizeof(queue_t *));
+    queue->qs = (queue_t **)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, (size_t)queue->queue_cnt * sizeof(queue_t *));
     if (kupl_unlikely(queue->qs == nullptr)) {
         goto error;
     }
+    memset(queue->qs, 0, (size_t)queue->queue_cnt * sizeof(queue_t *));
     for (int i = 0; i < queue->queue_cnt; i++) {
         queue->qs[i] = queue_create(size);
         if (kupl_unlikely(queue->qs[i] == nullptr)) {
@@ -350,7 +354,7 @@ static kupl_always_inline int kupl_create_place_queue_list(int index, kupl_sched
         if (!CPU_ISSET(index, &pq->eid_set[j])) {
             continue;
         }
-        auto link = (kupl_slist_t *)kupl_malloc_inner(sizeof(kupl_slist_t));
+        auto link = (kupl_slist_t *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, sizeof(kupl_slist_t));
         if (kupl_unlikely(link == nullptr)) {
             return KUPL_ERROR;
         }
@@ -369,7 +373,7 @@ static void *kupl_sched_mq_create()
     if (kupl_unlikely(sched == nullptr)) {
         return nullptr;
     }
-    auto num_executors = kupl_get_num_executors();
+    auto num_executors = kupl_get_num_executors_inner();
     sched->num_executors = num_executors;
     sched->queue_size = kupl_config_get_value(KUPL_SCHED_QUEUE_LENGTH);
 
@@ -383,9 +387,11 @@ static void *kupl_sched_mq_create()
 
     // create priority queues
     sched->priority_queues = priority_queue_create(sched->queue_size);
-    sched->local_queues = (queue_t **)kupl_malloc_inner((size_t)sched->num_executors * sizeof(queue_t *));
-    sched->place_queues = (kupl_slist_t **)kupl_malloc_inner((size_t)sched->num_executors * sizeof(kupl_slist_t *));
-    sched->last_steal = (int *)kupl_malloc_inner((size_t)sched->num_executors * sizeof(int));
+    sched->local_queues =
+        (queue_t **)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, (size_t)sched->num_executors * sizeof(queue_t *));
+    sched->place_queues = (kupl_slist_t **)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE,
+                                                              (size_t)sched->num_executors * sizeof(kupl_slist_t *));
+    sched->last_steal = (int *)kupl_aligned_alloc(KUPL_SCHED_CACHE_LINE, (size_t)sched->num_executors * sizeof(int));
     if (sched->real_place_queues == nullptr || sched->priority_queues == nullptr || sched->local_queues == nullptr ||
         sched->place_queues == nullptr || sched->last_steal == nullptr) {
         goto err;
@@ -444,7 +450,7 @@ static int kupl_sched_mq_add_tb(void *_sched, kupl_taskbase_t *tb)
     int err = KUPL_OK;
     // executor id of current executor thread
     int own_eid = kupl_get_executor_num();
-    if (kupl_unlikely(own_eid == KUPL_EXECUTOR_DEFAULT)) {
+    if (kupl_unlikely(own_eid < 0 || own_eid >= sched->num_executors)) {
         return kupl_log_error_return(ERROR, "invoke KUPL functions on threads not managed by KUPL");
     }
     // executor id of expect executor thread
@@ -466,6 +472,9 @@ static int kupl_sched_mq_add_tb(void *_sched, kupl_taskbase_t *tb)
     } else {
         kupl_warn("invalid tb executor_id: %d", tb->executor_id);
         eid = own_eid;
+    }
+    if (kupl_unlikely(eid < 0 || eid >= sched->num_executors)) {
+        return kupl_log_error_return(ERROR, "invalid executor id %d", eid);
     }
 
     // priority_queue
@@ -511,13 +520,12 @@ static kupl_always_inline kupl_taskbase_t *pop_one_tb(kupl_sched_mq_t *sched, in
     return tb;
 }
 
-static kupl_taskbase_t *kupl_sched_mq_get_tb(void *_sched, kupl_compute_place_t cp)
+static kupl_taskbase_t *kupl_sched_mq_get_tb(void *_sched)
 {
     kupl_sched_mq_t *sched = (kupl_sched_mq_t *)_sched;
-    (void)cp;
     int executor_id = kupl_get_executor_num();
-    if (kupl_unlikely(executor_id == KUPL_EXECUTOR_DEFAULT)) {
-        kupl_error("invoke KUPL functions on threads not managed by KUPL");
+    if (kupl_unlikely(executor_id < 0 || executor_id >= sched->num_executors)) {
+        kupl_assertv(false, "invoke KUPL functions on threads not managed by KUPL");
         return nullptr;
     }
 

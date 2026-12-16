@@ -49,7 +49,7 @@ kupl_ult_h kupl_ult_init(kupl_ult_param_t *param, int geid)
         }
         ult->tb.ref = 1;
     }
-    kupl_tb_init(&ult->tb, &param->super, geid);
+    kupl_tb_init(&ult->tb, &param->super);
     ult->kind = param->kind;
     ult->tb.ops = &ult_ops;
     KUPL_ATOMIC_ST(&ult->tb.state, KUPL_TB_STATE_INIT);
@@ -74,4 +74,13 @@ int kupl_ult_invoke(kupl_taskbase_t *tb)
     tb->func(tb->args);
     KUPL_PTRACE_END(KUPL_PTRACE_ULT_INVOKE);
     return 1;
+}
+
+kupl_egroup_h kupl_ult_get_current_egroup()
+{
+    auto ult = kupl_executor_get_pf_ult();
+    if (kupl_likely(ult != nullptr)) {
+        return ult->tb.egroup;
+    }
+    return nullptr;
 }
