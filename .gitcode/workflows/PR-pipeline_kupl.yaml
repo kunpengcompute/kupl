@@ -13,7 +13,7 @@ on:
   pr_comment:
     types: [created]
     keyword: '^compile$'
-  pull_request_comment:
+  pull_request_comment: #MR的评论事件
     types: [ created ]
     branches: [ '*' ]
     comments: [ '^compile$' ]
@@ -39,6 +39,7 @@ stages:
           - name: checkout
             uses: checkout
             with:
+              allow-unsafe-pr-checkout: true
               ref: refs/merge-requests/${{ env.pr_id }}/merge
               allow-unsafe-pr-checkout: true
           - name: gitleaks install
@@ -62,6 +63,7 @@ stages:
           - name: checkout
             uses: checkout
             with:
+              allow-unsafe-pr-checkout: true
               ref: refs/merge-requests/${{ env.pr_id }}/merge
               fetch-depth: 0
               allow-unsafe-pr-checkout: true
@@ -150,7 +152,7 @@ stages:
             uses: openlibing/pr-label-action@v1.1.0
             with:
               add_labels: ci-pipeline-running
-              remove_labels: ci-pipeline-success,ci-pipeline-failed #在仓库提前创建好标签
+              remove_labels: ci-pipeline-passed,ci-pipeline-failed #在仓库提前创建好标签
 
       Build_gcc:
         needs: Detect_file_changes
@@ -163,6 +165,7 @@ stages:
           - name: checkout
             uses: checkout
             with:
+              allow-unsafe-pr-checkout: true
               repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
               allow-unsafe-pr-checkout: true
@@ -187,6 +190,7 @@ stages:
           - name: checkout
             uses: checkout
             with:
+              allow-unsafe-pr-checkout: true
               repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
               allow-unsafe-pr-checkout: true
@@ -211,6 +215,7 @@ stages:
           - name: checkout
             uses: checkout
             with:
+              allow-unsafe-pr-checkout: true
               repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
               allow-unsafe-pr-checkout: true
@@ -249,5 +254,5 @@ post: # 后处理：流水线达到终态后执行，按结果打标签
         - name: Set result label
           uses: openlibing/pr-label-action@v1.1.0
           with:
-            add_labels: ${{ pipeline.upstream_status == 'COMPLETED' && 'ci-pipeline-success' || 'ci-pipeline-failed' }}
+            add_labels: ${{ pipeline.upstream_status == 'COMPLETED' && 'ci-pipeline-passed' || 'ci-pipeline-failed' }}
             remove_labels: ci-pipeline-running
