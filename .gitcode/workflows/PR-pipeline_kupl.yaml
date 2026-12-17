@@ -41,7 +41,6 @@ stages:
             with:
               allow-unsafe-pr-checkout: true
               ref: refs/merge-requests/${{ env.pr_id }}/merge
-              allow-unsafe-pr-checkout: true
           - name: gitleaks install
             run: |
               wget -q --no-host-directories -c --no-check-certificate https://pytorch-package.obs.cn-north-4.myhuaweicloud.com/pta-codecheck/gitleaks
@@ -66,7 +65,6 @@ stages:
               allow-unsafe-pr-checkout: true
               ref: refs/merge-requests/${{ env.pr_id }}/merge
               fetch-depth: 0
-              allow-unsafe-pr-checkout: true
           - name: Only_doc_commit
             id: filter
             uses: paths-changes-filter
@@ -168,7 +166,6 @@ stages:
               allow-unsafe-pr-checkout: true
               repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
-              allow-unsafe-pr-checkout: true
           - name: Build_kupl
             run: |
               set -ex
@@ -193,7 +190,6 @@ stages:
               allow-unsafe-pr-checkout: true
               repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
-              allow-unsafe-pr-checkout: true
           - name: Build_kupl
             run: |
               set -ex
@@ -218,7 +214,6 @@ stages:
               allow-unsafe-pr-checkout: true
               repository: ${{atomgit.repositoryurl}}
               ref: refs/merge-requests/${{ env.pr_id }}/merge
-              allow-unsafe-pr-checkout: true
           - name: UT_kupl
             run: |
               set -ex
