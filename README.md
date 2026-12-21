@@ -163,21 +163,21 @@ sh run_lcov.sh test clang
 若您已学习编译安装，对本项目有一定了解，并希望深入了解和体验项目，请访问下述详细教程。
 
 ### 众核并行
-[executor相关函数](https://www.hikunpeng.com/document/detail/zh/kunpenghpcs/hpckit/devg/KunpengHPCKit_developer_020.html): 介绍了 KUPL 中执行器相关接口，包括获取当前执行器编号、执行器总数以及细粒度控制多线程并发行为等能力。
+[executor相关函数](https://gitcode.com/kunpengcompute/kupl/blob/main/docs/zh/%E5%BA%93%E5%87%BD%E6%95%B0%E8%AF%B4%E6%98%8E.md#executor%E7%9B%B8%E5%85%B3%E5%87%BD%E6%95%B0): 介绍了 KUPL 中执行器相关接口，包括获取当前执行器编号、执行器总数以及细粒度控制多线程并发行为等能力。
 
-[多线程编程函数](https://www.hikunpeng.com/document/detail/zh/kunpenghpcs/hpckit/devg/KunpengHPCKit_developer_031.html): 介绍了 KUPL 多线程编程使得一个进程中可以并发多个线程，每个线程并行执行不同的任务，进而提升性能的能力。
+[多线程编程函数](https://gitcode.com/kunpengcompute/kupl/blob/main/docs/zh/%E5%BA%93%E5%87%BD%E6%95%B0%E8%AF%B4%E6%98%8E.md#%E5%A4%9A%E7%BA%BF%E7%A8%8B%E7%BC%96%E7%A8%8B%E5%87%BD%E6%95%B0): 介绍了 KUPL 多线程编程使得一个进程中可以并发多个线程，每个线程并行执行不同的任务，进而提升性能的能力。
 
-[计算图编程函数](https://www.hikunpeng.com/document/detail/zh/kunpenghpcs/hpckit/devg/KunpengHPCKit_developer_035.html): 介绍了 KUPL 中动态图和静态图相关编程模型。
+[计算图编程函数](https://gitcode.com/kunpengcompute/kupl/blob/main/docs/zh/%E5%BA%93%E5%87%BD%E6%95%B0%E8%AF%B4%E6%98%8E.md#%E8%AE%A1%E7%AE%97%E5%9B%BE%E7%BC%96%E7%A8%8B%E5%87%BD%E6%95%B0): 介绍了 KUPL 中动态图和静态图相关编程模型。
 
-[多队列多流编程函数](https://www.hikunpeng.com/document/detail/zh/kunpenghpcs/hpckit/devg/KunpengHPCKit_developer_048.html): 介绍了 KUPL 中多队列多流编程模型以及队列和事件相关的概念。
+[多队列多流编程函数](https://gitcode.com/kunpengcompute/kupl/blob/main/docs/zh/%E5%BA%93%E5%87%BD%E6%95%B0%E8%AF%B4%E6%98%8E.md#%E5%A4%9A%E9%98%9F%E5%88%97%E5%A4%9A%E6%B5%81%E7%BC%96%E7%A8%8B%E5%87%BD%E6%95%B0): 介绍了 KUPL 中多队列多流编程模型以及队列和事件相关的概念。
 
 ### 数据管理
-[内存管理函数](https://www.hikunpeng.com/document/detail/zh/kunpenghpcs/hpckit/devg/KunpengHPCKit_developer_064.html): 介绍了 KUPL 提供的内存操作的相关接口，包括内存申请、拷贝及上锁等能力。
+[内存管理函数](https://gitcode.com/kunpengcompute/kupl/blob/main/docs/zh/%E5%BA%93%E5%87%BD%E6%95%B0%E8%AF%B4%E6%98%8E.md#%E5%86%85%E5%AD%98%E7%AE%A1%E7%90%86%E5%87%BD%E6%95%B0): 介绍了 KUPL 提供的内存操作的相关接口，包括内存申请、拷贝及上锁等能力。
 
-[共享内存通信函数](https://www.hikunpeng.com/document/detail/zh/kunpenghpcs/hpckit/devg/KunpengHPCKit_developer_085.html): 介绍了 KUPL 提供的共享内存底层通信接口，以及基于这些接口的集合通信函数实现。
+[共享内存通信函数](https://gitcode.com/kunpengcompute/kupl/blob/main/docs/zh/%E5%BA%93%E5%87%BD%E6%95%B0%E8%AF%B4%E6%98%8E.md#%E5%85%B1%E4%BA%AB%E5%86%85%E5%AD%98%E9%80%9A%E4%BF%A1%E5%87%BD%E6%95%B0): 介绍了 KUPL 提供的共享内存底层通信接口，以及基于这些接口的集合通信函数实现。
 
 ### 矩阵编程
-[矩阵编程接口函数](https://www.hikunpeng.com/document/detail/zh/kunpenghpcs/hpckit/devg/KunpengHPCKit_developer_104.html): 介绍了 KUPL 提供的矩阵编程相关接口，包括加速矩阵乘计算与拷贝等能力。
+[矩阵编程接口函数](https://gitcode.com/kunpengcompute/kupl/blob/main/docs/zh/%E5%BA%93%E5%87%BD%E6%95%B0%E8%AF%B4%E6%98%8E.md#%E7%9F%A9%E9%98%B5%E7%BC%96%E7%A8%8B%E6%8E%A5%E5%8F%A3%E5%87%BD%E6%95%B0): 介绍了 KUPL 提供的矩阵编程相关接口，包括加速矩阵乘计算与拷贝等能力。
 
 ## 🔍目录结构
 
